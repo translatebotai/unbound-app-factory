@@ -78,7 +78,6 @@ fun TasbeehApp() {
     var target by remember { mutableStateOf(33) }
     var totalCount by remember { mutableStateOf(0) }
     var selectedPhraseIndex by remember { mutableStateOf(0) }
-    var isSoundEnabled by remember { mutableStateOf(true) }
 
     val phrases = listOf(
         "Subhanallah" to "Glory be to Allah",
@@ -130,7 +129,6 @@ fun TasbeehApp() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Phrase Selector Chips
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ScrollableTabRow(
                     selectedTabIndex = selectedPhraseIndex,
@@ -173,140 +171,122 @@ fun TasbeehApp() {
             }
 
             // Main Counter Display & Big Button
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(280.dp)
-                    .shadow(elevation = 12.dp, shape = CircleShape)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primaryContainer
-                            )
-                        )
-                    )
-                    .combinedClickable(
-                        onClick = {
-                            count++
-                            totalCount++
-                            if (isSoundEnabled) {
-                                vibrateDevice(context)
-                            }
-                            if (target > 0 && count >= target) {
-                                vibrateDevice(context, true)
-                            }
-                        },
-                        onLongClick = {
-                            count = 0
-                            vibrateDevice(context, true)
-                        }
-                    )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.weight(1f)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                 ) {
-                    Text(
-                        text = "$count",
-                        fontSize = 72.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    if (target > 0) {
+                    Column(
+                        modifier = Modifier
+                            .padding(24.dp)
+                            .fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
                             text = "Target: $target",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
                         )
-                    } else {
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Free Mode",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                            text = "$count",
+                            style = MaterialTheme.typography.displayLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Total Sessions: $totalCount",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Tap anywhere to count",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f)
-                    )
+                }
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .shadow(12.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.secondary
+                                )
+                            )
+                        )
+                        .combinedClickable(
+                            onClick = {
+                                count++
+                                totalCount++
+                                vibrateDevice(context)
+                                if (count >= target) {
+                                    vibrateDevice(context, true)
+                                }
+                            },
+                            onLongClick = {
+                                count = 0
+                                vibrateDevice(context, true)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "TAP",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Black,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Text(
+                            text = "To Count",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha =ComposableAlpha())
+                        )
+                    }
                 }
             }
 
-            // Controls & Targets
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            // Target Selector Chips
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Total Sessions Count: $totalCount",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "Select Target",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     customTargets.forEach { t ->
                         FilterChip(
                             selected = target == t,
-                            onClick = { 
-                                target = t 
-                                count = 0
+                            onClick = {
+                                target = t
                                 vibrateDevice(context)
                             },
-                            label = { Text("$t") }
+                            label = { Text("$t") },
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    FilterChip(
-                        selected = target == 0,
-                        onClick = { 
-                            target = 0
-                            count = 0
-                            vibrateDevice(context)
-                        },
-                        label = { Text("None") }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(
-                            checked = isSoundEnabled,
-                            onCheckedChange = { isSoundEnabled = it }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Vibration Feedback", style = MaterialTheme.typography.bodyMedium)
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            count = 0
-                            totalCount = 0
-                            vibrateDevice(context, true)
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("Reset All")
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+fun ComposableAlpha(): Float = 0.8f
