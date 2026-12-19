@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Noor Tasbeeh & Counter - AMOLED Preview</title>
+    <style>
+        body {
+            background-color: #121212;
+            color: #ffd700;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .phone-frame {
+            width: 380px;
+            height: 760px;
+            background-color: #000000;
+            border: 8px solid #333;
+            border-radius: 40px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 24px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.8), 0 0 30px rgba(255, 215, 0, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+        .header {
+            text-align: center;
+            margin-top: 10px;
+        }
+        .title {
+            font-size: 16px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            color: #ffd700;
+        }
+        .chips {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+        .chip {
+            background: #1c190d;
+            border: 1px solid #d4af37;
+            color: #ffd700;
+            padding: 6px 12px;
+            border-radius: 16px;
+            font-size: 11px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .chip.active {
+            background: #ffd700;
+            color: #000;
+        }
+        .center-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .subtitle {
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+            color: #cca732;
+            margin-bottom: 20px;
+        }
+        .tasbeeh-btn {
+            width: 220px;
+            height: 220px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #2a240e 0%, #000000 100%);
+            border: 3px solid #ffd700;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 0 0 25px rgba(255, 215, 0, 0.2);
+            transition: transform 0.1s ease;
+        }
+        .tasbeeh-btn:active {
+            transform: scale(0.94);
+        }
+        .count-text {
+            font-size: 68px;
+            font-weight: bold;
+            color: #ffd700;
+            line-height: 1;
+        }
+        .tap-hint {
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: rgba(212, 175, 55, 0.7);
+            margin-top: 6px;
+        }
+        .stats-box {
+            display: flex;
+            gap: 30px;
+            background: #0f0f0f;
+            border: 1px solid rgba(212, 175, 55, 0.4);
+            padding: 10px 24px;
+            border-radius: 12px;
+            margin-top: 24px;
+            text-align: center;
+        }
+        .stat-label {
+            font-size: 10px;
+            color: #d4af37;
+            font-weight: bold;
+        }
+        .stat-val {
+            font-size: 16px;
+            color: #ffd700;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+        .footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .btn-action {
+            background: transparent;
+            border: 1px solid #ffd700;
+            color: #ffd700;
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-weight: bold;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .btn-reset {
+            background: #330000;
+            border: 1px solid #ff4444;
+            color: #ff6666;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-weight: bold;
+            font-size: 12px;
+            letter-spacing: 1px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="phone-frame">
+        <div class="header">
+            <div class="title">✨ NOOR TASBEEH ✨</div>
+            <div class="chips">
+                <div class="chip active" onclick="setPhrase('SubhanAllah', this)">SubhanAllah</div>
+                <div class="chip" onclick="setPhrase('Alhamdulillah', this)">Alhamdulillah</div>
+                <div class="chip" onclick="setPhrase('Allahu Akbar', this)">Allahu Akbar</div>
+            </div>
+            <div class="chips" style="margin-top: 4px;">
+                <div class="chip" onclick="setPhrase('Astaghfirullah', this)">Astaghfirullah</div>
+                <div class="chip" onclick="setPhrase('Free Count', this)">Free Count</div>
+            </div>
+        </div>
+
+        <div class="center-area">
+            <div class="subtitle" id="phraseTitle">SUBHANALLAH</div>
+            <div class="tasbeeh-btn" onclick="incrementCount()">
+                <div class="count-text" id="countNum">0</div>
+                <div class="tap-hint">TAP TO COUNT</div>
+            </div>
+            <div class="stats-box">
+                <div>
+                    <div class="stat-label">ROUNDS</div>
+                    <div class="stat-val" id="roundsNum">0</div>
+                </div>
+                <div>
+                    <div class="stat-label">TARGET</div>
+                    <div class="stat-val" id="targetNum">33</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <button class="btn-action" onclick="cycleTarget()">Goal: <span id="goalLabel">33</span></button>
+            <button class="btn-reset" onclick="resetCounter()">RESET</button>
+        </div>
+    </div>
+
+    <script>
+        let count = 0;
+        let rounds = 0;
+        let target = 33;
+        let phrase = 'SubhanAllah';
+
+        function incrementCount() {
+            count++;
+            if (target > 0 && count >= target) {
+                rounds++;
+                count = 0;
+            }
+            updateUI();
+            if (navigator.vibrate) navigator.vibrate(35);
+        }
+
+        function resetCounter() {
+            count = 0;
+            rounds = 0;
+            updateUI();
+            if (navigator.vibrate) navigator.vibrate(50);
+        }
+
+        function cycleTarget() {
+            if (target === 33) target = 100;
+            else if (target === 100) target = 500;
+            else if (target === 500) target = 1000;
+            else target = 33;
+            updateUI();
+        }
+
+        function setPhrase(p, el) {
+            phrase = p;
+            count = 0;
+            document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+            el.classList.add('active');
+            document.getElementById('phraseTitle').innerText = p.toUpperCase();
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('countNum').innerText = count;
+            document.getElementById('roundsNum').innerText = rounds;
+            document.getElementById('targetNum').innerText = target;
+            document.getElementById('goalLabel').innerText = target;
+        }
+    </script>
+</body>
+</html>
