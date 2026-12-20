@@ -66,16 +66,19 @@ jobs:
       - name: Setup Android SDK
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK_DIR" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           SM=""
           for c in "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/cmdline-tools/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"; do
             if [ -x "$c" ]; then SM="$c"; break; fi
           done
           if [ -n "$SM" ]; then
-            echo "$(dirname "$SM")" >> $GITHUB_PATH
+            echo "$(dirname "$SM")" >> "$GITHUB_PATH"
             yes | "$SM" --licenses > /dev/null 2>&1 || true
             "$SM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
+          if [ -d "$SDK_DIR/build-tools/34.0.0" ]; then
+            echo "$SDK_DIR/build-tools/34.0.0" >> "$GITHUB_PATH"
           fi
 
       - name: Cache Godot 4.3 Engine & Export Templates
@@ -107,7 +110,7 @@ jobs:
         run: |
           if [ -f audio/tts_manifest.json ]; then
             python3 - << 'PYEOF'
-          import json, os, subprocess, sys
+          import asyncio, json, os, subprocess, sys
           with open('audio/tts_manifest.json', 'r', encoding='utf-8') as f:
               items = json.load(f)
           missing = [it for it in items if it.get('file') and it.get('text') and not os.path.exists(it['file'])]
@@ -115,91 +118,117 @@ jobs:
               try:
                   import edge_tts
               except ImportError:
-                  subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'edge-tts'])
-              import asyncio
-              async def generate():
+                  subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'edge-tts'])
+                  import edge_tts
+
+              async def run_all():
                   for it in missing:
-                      fp = it['file']
-                      os.makedirs(os.path.dirname(fp), exist_ok=True)
-                      # Edge-tts generates mp3 or valid audio streams, let's write to a temporary file then convert or save as .mp3 and rename/generate valid wav or save directly as mp3 if needed.
-                      # Since Godot expects wav or mp3, let's generate .mp3 via edge-tts and convert via ffmpeg to valid WAV RIFF
-                      mp3_path = fp + ".mp3"
-                      communicate = edge_tts.Communicate(it['text'], it.get('voice', 'hi-IN-MadhurNeural'), rate=it.get('rate', '+0%'))
-                      await communicate.save(mp3_path)
-                      subprocess.check_call(['ffmpeg', '-y', '-i', mp3_path, '-ar', '22050', '-ac', '1', fp])
-                      if os.path.exists(mp3_path):
-                          os.remove(mp3_path)
-              asyncio.run(generate())
+                      target = it['file']
+                      parent = os.path.dirname(target)
+                      if parent:
+                          os.makedirs(parent, exist_ok=True)
+                      voice = it.get('voice', 'en-US-ChristopherNeural')
+                      try:
+                          comm = edge_tts.Communicate(it['text'], voice)
+                          await comm.save(target)
+                      except Exception as exc:
+                          print(f"TTS warning for {target}: {exc}")
+
+              asyncio.run(run_all())
           PYEOF
           fi
 
-      - name: Ensure Valid WAV Audio Files
+      - name: Configure Godot 4.3 Android Export Settings
+        run: |
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.3.tres << EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/debug_keystore = "${GITHUB_WORKSPACE}/unbound_factory.jks"
+          export/android/debug_keystore_user = "unbound_factory"
+          export/android/debug_keystore_pass = "unboundFactory2026"
+          EOF
+
+      - name: Import Godot Project Resources
         working-directory: ${{ inputs.project_dir }}
         run: |
-          python3 - << 'PYEOF'
-          import os, glob, subprocess
-          for wav in glob.glob('audio/**/*.wav', recursive=True):
-              valid = False
-              if os.path.getsize(wav) > 12:
-                  with open(wav, 'rb') as f:
-                      header = f.read(4)
-                      if header == b'RIFF':
-                          valid = True
-              if not valid:
-                  print(f"Fixing invalid WAV file: {wav}")
-                  # Convert any corrupt/non-RIFF file using ffmpeg to a proper WAV PCM
-                  tmp = wav + ".tmp.wav"
-                  subprocess.check_call(['ffmpeg', '-y', '-f', 's16le', '-ar', '22050', '-ac', '1', '-i', wav, tmp])
-                  os.replace(tmp, wav)
-          PYEOF
+          ~/.cache/unbound-godot/godot --headless --path . --import --quit || true
 
-      - name: Configure Keystore & Export APK
+      - name: Build Android APK
+        if: inputs.mode != 'movie'
         working-directory: ${{ inputs.project_dir }}
+        env:
+          BUILD_VARIANT: ${{ inputs.variant }}
+          BUILD_ID: ${{ inputs.build_id }}
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/unbound_factory.jks
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: unbound_factory
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: unboundFactory2026
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/unbound_factory.jks
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: unbound_factory
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: unboundFactory2026
         run: |
-          mkdir -p _apk_out
-          chmod +x ~/.cache/unbound-godot/godot
-          
-          # Absolute path to keystore in repo root
-          store="$(git rev-parse --show-toplevel)/unbound_factory.jks"
-          
-          python3 - << PYEOF
-          import re
-          cfg_path = 'export_presets.cfg'
-          with open(cfg_path, 'r', encoding='utf-8') as f:
-              text = f.read()
-          
-          kv_updates = {
-              'keystore/debug': f'"{store}"',
-              'keystore/debug_user': '"unbound_factory"',
-              'keystore/debug_password': '"unboundFactory2026"',
-              'keystore/release': f'"{store}"',
-              'keystore/release_user': '"unbound_factory"',
-              'keystore/release_password': '"unboundFactory2026"',
-              'gradle_build/use_gradle_build': 'false'
-          }
-          for k, v in kv_updates.items():
-              pat = re.compile(r'^' + re.escape(k) + r'=.*$', re.MULTILINE)
-              if pat.search(text):
-                  text = pat.sub(f'{k}={v}', text)
-              else:
-                  text = text.rstrip() + f'\n{k}={v}\n'
-          with open(cfg_path, 'w', encoding='utf-8') as f:
-              f.write(text)
-          PYEOF
-
-          ~/.cache/unbound-godot/godot --headless --path . --import
-
-          if [ "${{ inputs.variant }}" = "release" ]; then
-            OUT="_apk_out/Haveli-Escape-3D-release.apk"
-            ~/.cache/unbound-godot/godot --headless --path . --export-release "Android" "$OUT"
-          else
-            OUT="_apk_out/Haveli-Escape-3D-debug.apk"
-            ~/.cache/unbound-godot/godot --headless --path . --export-debug "Android" "$OUT"
+          mkdir -p build
+          OUT_APK="build/unbound-${BUILD_ID}-${BUILD_VARIANT}.apk"
+          EXPORT_FLAG="--export-release"
+          if [ "$BUILD_VARIANT" = "debug" ]; then
+            EXPORT_FLAG="--export-debug"
           fi
-          ls -la _apk_out/
+          ~/.cache/unbound-godot/godot --headless --path . "$EXPORT_FLAG" "Android" "$OUT_APK"
+          if [ ! -s "$OUT_APK" ]; then
+            echo "Error: APK was not generated at $OUT_APK"
+            exit 1
+          fi
+          if command -v apksigner >/dev/null 2>&1; then
+            if ! apksigner verify "$OUT_APK" >/dev/null 2>&1; then
+              apksigner sign \
+                --ks "${GITHUB_WORKSPACE}/unbound_factory.jks" \
+                --ks-key-alias unbound_factory \
+                --ks-pass pass:unboundFactory2026 \
+                --key-pass pass:unboundFactory2026 \
+                "$OUT_APK"
+            fi
+          fi
+          ls -lh build/*.apk
 
       - name: Upload APK Artifact
+        if: inputs.mode != 'movie'
         uses: actions/upload-artifact@v4
         with:
-- name: unbound-android-apk
-          path: ${{ inputs.project_dir }}/_apk_out/*.apk
+          name: unbound-godot-apk-${{ inputs.build_id }}
+          path: ${{ inputs.project_dir }}/build/*.apk
+          if-no-files-found: error
+
+      - name: Install Movie Render Dependencies
+        if: inputs.mode == 'movie'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ffmpeg mesa-utils libgl1-mesa-dri
+
+      - name: Render Movie Output
+        if: inputs.mode == 'movie'
+        working-directory: ${{ inputs.project_dir }}
+        env:
+          MOVIE_FRAMES: ${{ inputs.movie_frames }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          mkdir -p build
+          FRAMES="${MOVIE_FRAMES:-300}"
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ~/.cache/unbound-godot/godot --path . \
+            --rendering-driver opengl3 \
+            --write-movie "$PWD/build/movie.avi" \
+            --fixed-fps 30 \
+            --quit-after "$FRAMES"
+          ffmpeg -y -i build/movie.avi -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart build/render.mp4
+          ls -lh build/render.mp4
+
+      - name: Upload Movie Artifact
+        if: inputs.mode == 'movie'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbound-godot-movie-${{ inputs.build_id }}
+          path: ${{ inputs.project_dir }}/build/*.mp4
+          if-no-files-found: error
