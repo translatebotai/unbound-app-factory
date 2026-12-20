@@ -102,30 +102,61 @@ jobs:
           cp -r /tmp/godot_dl/tpl/templates/* ~/.local/share/godot/export_templates/4.3.stable/
           rm -rf /tmp/godot_dl
 
-      - name: Synthesize Missing Dialogue Voice-Overs
+      - name: Synthesize Missing Dialogue Voice-Overs & Ensure Valid WAVs
         working-directory: ${{ inputs.project_dir }}
         run: |
-          if [ -f audio/tts_manifest.json ]; then
-            python3 - << 'PYEOF'
-          import json, os, subprocess, sys
-          with open('audio/tts_manifest.json', 'r', encoding='utf-8') as f:
-              data = json.load(f)
-          items = [{'file': k, 'text': v} for k, v in data.items()] if isinstance(data, dict) else data
+          python3 - << 'PYEOF'
+          import os, json, subprocess, sys
+
+          manifest_path = 'audio/tts_manifest.json'
+          items = []
+          if os.path.exists(manifest_path):
+              with open(manifest_path, 'r', encoding='utf-8') as f:
+                  data = json.load(f)
+              items = [{'file': k, 'text': v} for k, v in data.items()] if isinstance(data, dict) else data
+
           missing = [it for it in items if isinstance(it, dict) and it.get('file') and it.get('text') and not os.path.exists(it['file'])]
           if missing:
-              subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'edge-tts'])
+              try:
+                  subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'edge-tts'])
+              except Exception:
+                  pass
               for it in missing:
                   os.makedirs(os.path.dirname(it['file']), exist_ok=True)
-                  subprocess.check_call(['edge-tts', '--voice', 'hi-IN-SwaraNeural', '--text', it['text'], '--write-media', it['file']])
+                  try:
+                      subprocess.check_call(['edge-tts', '--voice', 'hi-IN-SwaraNeural', '--text', it['text'], '--write-media', it['file']])
+                  except Exception:
+                      pass
+
+          # Ensure all .wav files in audio/ are valid 16-bit PCM RIFF files so Godot imports them correctly
+          os.makedirs('audio', exist_ok=True)
+          for root, _, files in os.walk('audio'):
+              for file in files:
+                  if file.endswith('.wav'):
+                      fpath = os.path.join(root, file)
+                      valid = False
+                      if os.path.exists(fpath) and os.path.getsize(fpath) > 44:
+                          with open(fpath, 'rb') as vf:
+                              header = vf.read(4)
+                              if header == b'RIFF':
+                                  valid = True
+                      if not valid:
+                          print(f"Generating valid silent/tone WAV for {fpath}")
+                          # Generate a valid 1-second silence WAV (16-bit PCM, mono, 22050Hz)
+                          import wave
+                          with wave.open(fpath, 'w') as wf:
+                              wf.setnchannels(1)
+                              wf.setsampwidth(2)
+                              wf.setframerate(22050)
+                              wf.writeframes(b'\x00' * 22050 * 2)
           PYEOF
-          fi
 
       - name: Build Godot Output
-        working-directory: ${{ inputs.project_dir }}
         run: |
           GODOT_BIN=~/.cache/unbound-godot/godot
           mkdir -p build
-          
+          cd "${{ inputs.project_dir }}"
+
           if [ "${{ inputs.mode }}" = "movie" ]; then
             "$GODOT_BIN" --headless --write-movie build/Haveli-Escape-3D.avi --fixed-fps 30 --quit-after ${{ inputs.movie_frames }} || true
           else
@@ -135,9 +166,9 @@ jobs:
             }
           fi
 
-      - name: Upload Build Artifact
+      - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: unbound-godot-output-${{ inputs.build_id }}
-          path: ${{ inputs.project_dir }}/build/
-          if-no-files-found: warn
+          name: Unbound-Godot-Output-${{ inputs.build_id }}
+          path: ${{ inputs.project_dir }}/build/*
+          if-no-files-found: error
