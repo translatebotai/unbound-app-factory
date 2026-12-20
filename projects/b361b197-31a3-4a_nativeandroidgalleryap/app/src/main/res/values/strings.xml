@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Native Gallery</string>
+    <string name="permission_denied">Permission denied. Please enable storage access in settings.</string>
+</resources>
