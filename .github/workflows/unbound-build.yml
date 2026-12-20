@@ -19,6 +19,9 @@ on:
 
 run-name: "Unbound Build [${{ inputs.build_id }}]"
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -26,12 +29,29 @@ jobs:
     steps:
       - name: Checkout Factory Repo
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - name: Ensure Persistent Signing Keystore
+        run: |
+          if [ ! -f unbound_factory.jks ]; then
+            keytool -genkeypair -v -keystore unbound_factory.jks -alias unbound_factory \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass unboundFactory2026 -keypass unboundFactory2026 \
+              -dname "CN=Unbound Studio Factory,O=Unbound,C=IN"
+            git config user.name "Unbound Factory Bot"
+            git config user.email "bot@unbound.local"
+            git add unbound_factory.jks
+            git commit -m "Initialize persistent Unbound Factory signing keystore" || true
+            git pull --rebase || true
+            git push || true
+          fi
 
       - name: Setup Android SDK
         run: |
@@ -56,20 +76,19 @@ jobs:
       - name: Build Android APK
         working-directory: ${{ inputs.project_dir }}
         run: |
+          STORE_PATH="${{ github.workspace }}/unbound_factory.jks"
           if [ "${{ inputs.variant }}" = "release" ]; then
-            if [ ! -f release.keystore ]; then
-              keytool -genkeypair -v -keystore release.keystore -alias unbound_rel \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -storepass unboundRelease2026 -keypass unboundRelease2026 \
-                -dname "CN=Unbound Studio,O=Unbound,C=IN"
-            fi
             gradle assembleRelease --no-daemon \
-              -Pandroid.injected.signing.store.file="$(pwd)/release.keystore" \
-              -Pandroid.injected.signing.store.password=unboundRelease2026 \
-              -Pandroid.injected.signing.key.alias=unbound_rel \
-              -Pandroid.injected.signing.key.password=unboundRelease2026
+              -Pandroid.injected.signing.store.file="$STORE_PATH" \
+              -Pandroid.injected.signing.store.password=unboundFactory2026 \
+              -Pandroid.injected.signing.key.alias=unbound_factory \
+              -Pandroid.injected.signing.key.password=unboundFactory2026
           else
-            gradle assembleDebug --no-daemon
+            gradle assembleDebug --no-daemon \
+              -Pandroid.injected.signing.store.file="$STORE_PATH" \
+              -Pandroid.injected.signing.store.password=unboundFactory2026 \
+              -Pandroid.injected.signing.key.alias=unbound_factory \
+              -Pandroid.injected.signing.key.password=unboundFactory2026
           fi
 
       - name: Collect Compiled APK
