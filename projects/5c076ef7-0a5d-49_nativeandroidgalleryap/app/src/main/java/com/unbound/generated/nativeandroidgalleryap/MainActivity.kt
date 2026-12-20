@@ -175,21 +175,7 @@ fun MainGalleryApp(mediaRepository: MediaRepository) {
                     FolderDetailScreen(
                         folder = selectedFolder!!,
                         onBack = { selectedFolder = null },
-                        onPhotoClick = { photo -> selectedPhoto = photo },
-                        mediaRepository = mediaRepository,
-                        onPhotosDeleted = {
-                            coroutineScope.launch {
-                                isLoading = true
-                                folders = mediaRepository.fetchMediaFolders()
-                                selectedFolder?.let { cur ->
-                                    selectedFolder = folders.find { it.bucketId == cur.bucketId }
-                                }
-                                isLoading = false
-                            }
-                        },
-                        onRequestDeleteIntent = { intentSender ->
-                            deleteLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
-                        }
+                        onPhotoClick = { photo -> selectedPhoto = photo }
                     )
                 }
                 else -> {
@@ -213,40 +199,29 @@ fun PermissionRequestScreen(onRequestPermission: () -> Unit) {
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = "Storage Permission Required",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground
             )
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Please grant permission to access your device photos so we can organize your WhatsApp, Chrome, Camera and other media folders.",
+                text = "To display your photos organized by folders (such as WhatsApp, Chrome, Camera, etc.), this app needs access to your device media storage.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(24.dp))
             Button(
                 onClick = onRequestPermission,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
-                Text("Grant Permission")
+                Text(text = "Grant Permission")
             }
         }
     }
-}
-
-@Composable
-fun NativeGalleryTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFF6750A4),
-            secondary = androidx.compose.ui.graphics.Color(0xFF625B71),
-            background = androidx.compose.ui.graphics.Color(0xFF1C1B1F),
-            surface = androidx.compose.ui.graphics.Color(0xFF1C1B1F),
-            onBackground = androidx.compose.ui.graphics.Color(0xFFE6E1E5),
-            onSurface = androidx.compose.ui.graphics.Color(0xFFE6E1E5)
-        ),
-        content = content
-    )
 }
