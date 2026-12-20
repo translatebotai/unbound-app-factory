@@ -1,0 +1,25 @@
+[
+    {
+        "file": "audio/intro.wav",
+        "text": "It's pitch dark in here. Find the golden key on the wooden table and reach the exit door.",
+        "voice": "en-US-ChristopherNeural",
+        "rate": "-6%"
+    },
+    {
+        "file": "audio/key_pickup.wav",
+        "text": "Got the golden key! Now head down the corridor and unlock the exit door.",
+        "voice": "en-US-ChristopherNeural",
+        "rate": "-4%"
+    },
+    {
+        "file": "audio/door_locked.wav",
+        "text": "It's locked tight. I need to find the golden key first.",
+        "voice": "en-US-ChristopherNeural",
+        "rate": "-5%"
+    },
+    {
+        "file": "audio/escaped.wav",
+        "text": "The door is open! I finally made it out alive.",
+        "voice": "en-US-ChristopherNeural"
+    }
+]
