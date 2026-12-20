@@ -1,0 +1,8 @@
+{
+  "audio/intro.wav": "Is purani haveli mein bahut andhera hai... bahar nikalne ke liye pehle fuse aur main gate ki chabi dhundhni hogi.",
+  "audio/fuse_pickup.wav": "Fuse mil gaya! Ab main hall ke power box aur golden key ko dhundhte hain.",
+  "audio/hide_almirah.wav": "Koi aa raha hai... jaldi is almari ke andar chhup jate hain!",
+  "audio/key_pickup.wav": "Sone ki chabi mil gayi! Ab seedha main gate ki taraf bhagte hain.",
+  "audio/door_locked.wav": "Main gate band hai... pehle power switch mein fuse lagao aur chabi lao.",
+  "audio/escaped.wav": "Bach gaye! Tumne is darawni haveli se safely escape kar liya hai."
+}
