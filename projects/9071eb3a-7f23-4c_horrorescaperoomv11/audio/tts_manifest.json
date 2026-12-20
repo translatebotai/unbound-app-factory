@@ -1,0 +1,38 @@
+[
+    {
+        "file": "audio/intro.wav",
+        "text": "Yahan bahut andhera hai, pehle table se chabi uthani hogi.",
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "-4%"
+    },
+    {
+        "file": "audio/key_pickup.wav",
+        "text": "Golden chabi mil gayi! Ab corridor se aage bada mansion explore karo.",
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "-2%"
+    },
+    {
+        "file": "audio/door_locked.wav",
+        "text": "Darwaza locked hai, pehle basement se fuse aur main gate ki chabi dhundho.",
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "-3%"
+    },
+    {
+        "file": "audio/guard_alert.wav",
+        "text": "Koi aa raha hai! Jaldi almari mein chhup jao ya bhago!",
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "+2%"
+    },
+    {
+        "file": "audio/fuse_pickup.wav",
+        "text": "Fuse mil gaya! Ab generator on karke gate unlock karo.",
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "0%"
+    },
+    {
+        "file": "audio/escaped.wav",
+        "text": "Darwaza khul gaya! Main zinda bach nikla! Safal Escape!",
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "0%"
+    }
+]

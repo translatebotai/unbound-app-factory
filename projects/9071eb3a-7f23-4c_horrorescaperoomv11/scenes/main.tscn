@@ -1,0 +1,425 @@
+[gd_scene load_steps=22 format=3 uid="uid://c8h3xescape111"]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/level_builder.gd" id="2_level"]
+[ext_resource type="Script" path="res://scripts/player.gd" id="3_player"]
+[ext_resource type="Script" path="res://scripts/item_interact.gd" id="4_item"]
+[ext_resource type="Script" path="res://scripts/exit_door.gd" id="5_door"]
+[ext_resource type="Script" path="res://scripts/virtual_joystick.gd" id="6_joy"]
+[ext_resource type="Script" path="res://scripts/enemy.gd" id="7_enemy"]
+[ext_resource type="Script" path="res://scripts/wardrobe.gd" id="8_wardrobe"]
+
+[sub_resource type="Environment" id="Environment_horror"]
+background_mode = 1
+background_color = Color(0.015, 0.02, 0.03, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.15, 0.18, 0.26, 1)
+ambient_light_energy = 0.22
+tonemap_mode = 2
+tonemap_exposure = 1.05
+glow_enabled = true
+glow_intensity = 0.38
+glow_bloom = 0.15
+fog_enabled = true
+fog_light_color = Color(0.03, 0.04, 0.06, 1)
+fog_density = 0.045
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.36
+height = 1.78
+
+[sub_resource type="StandardMaterial3D" id="Mat_torch_body"]
+albedo_color = Color(0.11, 0.12, 0.15, 1)
+metallic = 0.85
+roughness = 0.32
+
+[sub_resource type="CylinderMesh" id="Mesh_torch_body"]
+top_radius = 0.032
+bottom_radius = 0.026
+height = 0.24
+radial_segments = 12
+
+[sub_resource type="StandardMaterial3D" id="Mat_torch_lens"]
+shading_mode = 0
+albedo_color = Color(1, 0.94, 0.74, 1)
+
+[sub_resource type="CylinderMesh" id="Mesh_torch_lens"]
+top_radius = 0.036
+bottom_radius = 0.032
+height = 0.035
+radial_segments = 12
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_key"]
+size = Vector3(0.4, 0.4, 0.4)
+
+[sub_resource type="StandardMaterial3D" id="Mat_key"]
+albedo_color = Color(1, 0.84, 0.2, 1)
+metallic = 0.9
+roughness = 0.2
+
+[sub_resource type="BoxMesh" id="Mesh_key"]
+size = Vector3(0.25, 0.08, 0.45)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_door"]
+size = Vector3(1.4, 2.6, 0.4)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_pill"]
+bg_color = Color(0.05, 0.06, 0.09, 0.75)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.86, 0.52, 0.3)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_card"]
+bg_color = Color(0.06, 0.07, 0.10, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.96, 0.78, 0.36, 0.45)
+corner_radius_top_left = 22
+corner_radius_top_right = 22
+corner_radius_bottom_right = 22
+corner_radius_bottom_left = 22
+content_margin_left = 36.0
+content_margin_top = 30.0
+content_margin_right = 36.0
+content_margin_bottom = 30.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_btn_gold"]
+bg_color = Color(0.92, 0.70, 0.22, 0.96)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+content_margin_left = 26.0
+content_margin_top = 14.0
+content_margin_right = 26.0
+content_margin_bottom = 14.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_btn_dark"]
+bg_color = Color(0.09, 0.11, 0.15, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.92, 0.82, 0.56, 0.45)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_subtitle"]
+bg_color = Color(0.03, 0.04, 0.06, 0.85)
+border_width_left = 2
+border_width_right = 2
+border_color = Color(0.95, 0.76, 0.34, 0.5)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+content_margin_left = 22.0
+content_margin_top = 12.0
+content_margin_right = 22.0
+content_margin_bottom = 12.0
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_horror")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 0, 10, 0)
+light_color = Color(0.12, 0.15, 0.22, 1)
+light_energy = 0.4
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 2.0
+
+[node name="LevelBuilder" type="Node3D" parent="."]
+script = ExtResource("2_level")
+
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, -1.5)
+script = ExtResource("3_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="Head" type="Node3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.52, 0)
+
+[node name="Camera3D" type="Camera3D" parent="Player/Head"]
+current = true
+fov = 75.0
+
+[node name="Torch" type="SpotLight3D" parent="Player/Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.08, -0.15)
+light_color = Color(1, 0.94, 0.82, 1)
+light_energy = 3.2
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 2.0
+spot_range = 16.0
+spot_angle = 42.0
+
+[node name="TorchModel" type="MeshInstance3D" parent="Player/Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0.22, -0.22, -0.38)
+mesh = SubResource("Mesh_torch_body")
+material_override = SubResource("Mat_torch_body")
+
+[node name="Lens" type="MeshInstance3D" parent="Player/Head/Camera3D/TorchModel"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0)
+mesh = SubResource("Mesh_torch_lens")
+material_override = SubResource("Mat_torch_lens")
+
+[node name="GoldenKeyItem" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.0, 1.0, -2.0)
+script = ExtResource("4_item")
+item_type = "key"
+prompt_text = "CHABI UTHAEYIN (PICKUP)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GoldenKeyItem"]
+shape = SubResource("BoxShape3D_key")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="GoldenKeyItem"]
+mesh = SubResource("Mesh_key")
+material_override = SubResource("Mat_key")
+
+[node name="OmniLight3D" type="OmniLight3D" parent="GoldenKeyItem"]
+light_color = Color(1, 0.84, 0.2, 1)
+light_energy = 1.2
+omni_range = 2.0
+
+[node name="FuseItem" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, -2.5, -24.0)
+script = ExtResource("4_item")
+item_type = "fuse"
+prompt_text = "FUSE UTHAEYIN (PICKUP FUSE)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FuseItem"]
+shape = SubResource("BoxShape3D_key")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="FuseItem"]
+mesh = SubResource("Mesh_key")
+material_override = SubResource("Mat_key")
+
+[node name="GateKeyItem" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, -2.5, -24.0)
+script = ExtResource("4_item")
+item_type = "gate_key"
+prompt_text = "GATE KEY UTHAEYIN"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GateKeyItem"]
+shape = SubResource("BoxShape3D_key")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="GateKeyItem"]
+mesh = SubResource("Mesh_key")
+material_override = SubResource("Mat_key")
+
+[node name="Wardrobe" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -22.0)
+script = ExtResource("8_wardrobe")
+prompt_text = "CHHUP JAO (HIDE)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Wardrobe"]
+shape = SubResource("BoxShape3D_key")
+
+[node name="HorrorGuard" type="CharacterBody3D" parent="." node_paths=PackedStringArray("player_path")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -20)
+script = ExtResource("7_enemy")
+player_path = NodePath("../Player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HorrorGuard"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="RayCast3D" type="RayCast3D" parent="HorrorGuard"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+target_position = Vector3(0, 0, -8)
+
+[node name="ExitDoor" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 4.2)
+script = ExtResource("5_door")
+prompt_text = "DARWAZA KHOLO (OPEN)"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ExitDoor"]
+shape = SubResource("BoxShape3D_door")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="HUD" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopBar" type="HBoxContainer" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 18.0
+offset_right = 300.0
+offset_bottom = 68.0
+grow_horizontal = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="LblObjective" type="Label" parent="UI/HUD/TopBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.65, 1)
+theme_override_styles/normal = SubResource("StyleBox_pill")
+text = "Objective: Table se Golden Key dhundho"
+vertical_alignment = 1
+
+[node name="LblTimer" type="Label" parent="UI/HUD/TopBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_styles/normal = SubResource("StyleBox_pill")
+text = "00:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Controls" type="Control" parent="UI/HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="VirtualJoystick" type="Control" parent="UI/HUD/Controls"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = -220.0
+offset_right = 240.0
+offset_bottom = -20.0
+grow_vertical = 0
+script = ExtResource("6_joy")
+
+[node name="BtnTorch" type="Button" parent="UI/HUD/Controls"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -150.0
+offset_top = -180.0
+offset_right = -40.0
+offset_bottom = -110.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.9, 0.6, 1)
+theme_override_styles/normal = SubResource("StyleBox_btn_dark")
+text = "TORCH LIGHT"
+
+[node name="BtnInteract" type="Button" parent="UI/HUD/Controls"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -130.0
+offset_top = -130.0
+offset_right = 130.0
+offset_bottom = -60.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_styles/normal = SubResource("StyleBox_btn_gold")
+text = "CHABI UTHAEYIN"
+
+[node name="Subtitles" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -400.0
+offset_top = -190.0
+offset_right = 400.0
+offset_bottom = -130.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="LabelSubtitle" type="Label" parent="UI/Subtitles"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.8, 1)
+theme_override_styles/normal = SubResource("StyleBox_subtitle")
+text = "Yahan bahut andhera hai, pehle table se chabi uthani hogi."
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EscapeCard" type="PanelContainer" parent="UI"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_top = -140.0
+offset_right = 240.0
+offset_bottom = 140.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBox_card")
+
+[node name="VBox" type="VBoxContainer" parent="UI/EscapeCard"]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="LblEscapedTitle" type="Label" parent="UI/EscapeCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.38, 1)
+theme_override_font_sizes/font_size = 28
+text = "ESCAPED! / SURVIVED!"
+horizontal_alignment = 1
+
+[node name="LblFinalTime" type="Label" parent="UI/EscapeCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.9, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "Final Escape Time: 01:24"
+horizontal_alignment = 1
+
+[node name="BtnRestart" type="Button" parent="UI/EscapeCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_styles/normal = SubResource("StyleBox_btn_gold")
+text = "DOBARA KHELEIN (RESTART)"
