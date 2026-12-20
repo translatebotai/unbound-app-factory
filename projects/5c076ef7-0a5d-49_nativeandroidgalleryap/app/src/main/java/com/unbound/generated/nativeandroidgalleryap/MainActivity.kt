@@ -26,6 +26,7 @@ import com.unbound.generated.nativeandroidgalleryap.model.PhotoItem
 import com.unbound.generated.nativeandroidgalleryap.ui.screens.FolderDetailScreen
 import com.unbound.generated.nativeandroidgalleryap.ui.screens.FolderListScreen
 import com.unbound.generated.nativeandroidgalleryap.ui.screens.PhotoViewerScreen
+import com.unbound.generated.nativeandroidgalleryap.ui.theme.NativeGalleryTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -88,16 +89,13 @@ fun MainGalleryApp(mediaRepository: MediaRepository) {
     var selectedPhoto by remember { mutableStateOf<PhotoItem?>(null) }
 
     // Delete permission sender launcher for Android 10+ scoped storage deletion request
-    var pendingDeleteIntentSender by remember { mutableStateOf<android.content.IntentSender?>(null) }
     val deleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
-            // Reload folders after successful deletion
             coroutineScope.launch {
                 isLoading = true
                 folders = mediaRepository.fetchMediaFolders()
-                // Update selectedFolder if active
                 selectedFolder?.let { curFolder ->
                     val refreshed = folders.find { it.bucketId == curFolder.bucketId }
                     selectedFolder = refreshed
@@ -148,14 +146,13 @@ fun MainGalleryApp(mediaRepository: MediaRepository) {
         } else {
             when {
                 selectedPhoto != null -> {
-                    // Find index of photo in current folder if available
                     val photosList = selectedFolder?.photos ?: listOf(selectedPhoto!!)
                     PhotoViewerScreen(
                         photos = photosList,
                         initialPhoto = selectedPhoto!!,
                         onBack = { selectedPhoto = null },
                         mediaRepository = mediaRepository,
-                        onPhotosDeleted = { deletedUris ->
+                        onPhotosDeleted = { _ ->
                             coroutineScope.launch {
                                 isLoading = true
                                 folders = mediaRepository.fetchMediaFolders()
@@ -184,43 +181,6 @@ fun MainGalleryApp(mediaRepository: MediaRepository) {
                         onFolderClick = { folder -> selectedFolder = folder }
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun PermissionRequestScreen(onRequestPermission: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = "Storage Permission Required",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "To display your photos organized by folders (such as WhatsApp, Chrome, Camera, etc.), this app needs access to your device media storage.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onRequestPermission,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(text = "Grant Permission")
             }
         }
     }
