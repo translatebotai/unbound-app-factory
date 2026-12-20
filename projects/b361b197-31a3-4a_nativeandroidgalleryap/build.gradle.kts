@@ -9,6 +9,7 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        maven { url = java.net.URI("https://maven.google.com") }
     }
 }
 
