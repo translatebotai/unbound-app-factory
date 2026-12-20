@@ -1,0 +1,32 @@
+[
+    {
+        "file": "audio/intro.wav",
+        "text": "Aankh khuli toh main is purani haveli mein band tha... bahar nikalne ke liye pehle upar ke kamre se basement ki chabi dhundhni hogi.",
+        "voice": "hi-IN-MadhurNeural"
+    },
+    {
+        "file": "audio/basement_key.wav",
+        "text": "Basement ki chabi mil gayi! Ab niche basement mein jakar main power fuse dhundhte hain.",
+        "voice": "hi-IN-MadhurNeural"
+    },
+    {
+        "file": "audio/enemy_near.wav",
+        "text": "Khabardar! Haveli ka pret idhar hi aa raha hai... jaldi paas wali almari mein chhup jao!",
+        "voice": "hi-IN-MadhurNeural"
+    },
+    {
+        "file": "audio/fuse_fixed.wav",
+        "text": "Bijli chalu ho gayi! Ab kitchen se crowbar lekar upar study room ki tijori todni hogi.",
+        "voice": "hi-IN-MadhurNeural"
+    },
+    {
+        "file": "audio/main_key.wav",
+        "text": "Main gate ki golden chabi mil gayi! Ab bina ruke seedha main gate ki taraf bhago!",
+        "voice": "hi-IN-MadhurNeural"
+    },
+    {
+        "file": "audio/escaped.wav",
+        "text": "Bach gaye! Tumne is darawni haveli se safely escape kar liya hai.",
+        "voice": "hi-IN-MadhurNeural"
+    }
+]
