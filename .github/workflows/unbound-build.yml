@@ -78,13 +78,13 @@ jobs:
         run: |
           STORE_PATH="${{ github.workspace }}/unbound_factory.jks"
           if [ "${{ inputs.variant }}" = "release" ]; then
-            gradle clean assembleRelease --no-daemon --no-configuration-cache \
+            gradle assembleRelease --no-daemon \
               -Pandroid.injected.signing.store.file="$STORE_PATH" \
               -Pandroid.injected.signing.store.password=unboundFactory2026 \
               -Pandroid.injected.signing.key.alias=unbound_factory \
               -Pandroid.injected.signing.key.password=unboundFactory2026
           else
-            gradle clean assembleDebug --no-daemon --no-configuration-cache \
+            gradle assembleDebug --no-daemon \
               -Pandroid.injected.signing.store.file="$STORE_PATH" \
               -Pandroid.injected.signing.store.password=unboundFactory2026 \
               -Pandroid.injected.signing.key.alias=unbound_factory \
