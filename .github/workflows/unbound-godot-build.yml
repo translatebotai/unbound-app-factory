@@ -66,19 +66,16 @@ jobs:
       - name: Setup Android SDK
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> $GITHUB_ENV
           SM=""
           for c in "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/cmdline-tools/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"; do
             if [ -x "$c" ]; then SM="$c"; break; fi
           done
           if [ -n "$SM" ]; then
-            echo "$(dirname "$SM")" >> "$GITHUB_PATH"
+            echo "$(dirname "$SM")" >> $GITHUB_PATH
             yes | "$SM" --licenses > /dev/null 2>&1 || true
             "$SM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
-          fi
-          if [ -d "$SDK_DIR/build-tools/34.0.0" ]; then
-            echo "$SDK_DIR/build-tools/34.0.0" >> "$GITHUB_PATH"
           fi
 
       - name: Cache Godot 4.3 Engine & Export Templates
@@ -110,125 +107,121 @@ jobs:
         run: |
           if [ -f audio/tts_manifest.json ]; then
             python3 - << 'PYEOF'
-          import asyncio, json, os, subprocess, sys
+          import json, os, subprocess, sys
           with open('audio/tts_manifest.json', 'r', encoding='utf-8') as f:
               items = json.load(f)
           missing = [it for it in items if it.get('file') and it.get('text') and not os.path.exists(it['file'])]
           if missing:
-              try:
-                  import edge_tts
-              except ImportError:
-                  subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'edge-tts'])
-                  import edge_tts
-
-              async def run_all():
-                  for it in missing:
-                      target = it['file']
-                      parent = os.path.dirname(target)
-                      if parent:
-                          os.makedirs(parent, exist_ok=True)
-                      voice = it.get('voice', 'en-US-ChristopherNeural')
-                      try:
-                          comm = edge_tts.Communicate(it['text'], voice)
-                          await comm.save(target)
-                      except Exception as exc:
-                          print(f"TTS warning for {target}: {exc}")
-
-              asyncio.run(run_all())
+              subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'edge-tts'])
+              for it in missing:
+                  out_path = it['file']
+                  os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
+                  voice = it.get('voice') or 'en-US-AriaNeural'
+                  rate = it.get('rate') or '+0%'
+                  cmd = ['edge-tts', '--voice', voice, '--rate', rate, '--text', it['text'], '--write-media', out_path]
+                  subprocess.run(cmd, check=False)
           PYEOF
           fi
 
-      - name: Configure Godot 4.3 Android Export Settings
+      - name: Configure Godot Editor Settings & Android Presets
+        working-directory: ${{ inputs.project_dir }}
         run: |
           mkdir -p ~/.config/godot
+          STORE_PATH="${{ github.workspace }}/unbound_factory.jks"
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           cat > ~/.config/godot/editor_settings-4.3.tres << EOF
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
-          export/android/java_sdk_path = "${JAVA_HOME}"
-          export/android/android_sdk_path = "${ANDROID_HOME}"
-          export/android/debug_keystore = "${GITHUB_WORKSPACE}/unbound_factory.jks"
+          export/android/android_sdk_path = "$SDK_DIR"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$STORE_PATH"
           export/android/debug_keystore_user = "unbound_factory"
           export/android/debug_keystore_pass = "unboundFactory2026"
+          export/android/shutdown_adb_on_exit = false
           EOF
 
-      - name: Import Godot Project Resources
+          STORE_PATH="$STORE_PATH" python3 - << 'PYEOF'
+          import os, re
+          store = os.environ['STORE_PATH'].replace('\\', '/')
+          cfg_path = 'export_presets.cfg'
+          if not os.path.exists(cfg_path):
+              with open(cfg_path, 'w', encoding='utf-8') as f:
+                  f.write('[preset.0]\nname="Android"\nplatform="Android"\nrunnable=true\n\n[preset.0.options]\ngradle_build/use_gradle_build=false\narchitectures/arm64-v8a=true\n')
+          with open(cfg_path, 'r', encoding='utf-8') as f:
+              text = f.read()
+          text = re.sub(r'gradle_build/use_gradle_build\s*=\s*true', 'gradle_build/use_gradle_build=false', text)
+          kv_updates = {
+              'keystore/debug': f'"{store}"',
+              'keystore/debug_user': '"unbound_factory"',
+              'keystore/debug_password': '"unboundFactory2026"',
+              'keystore/release': f'"{store}"',
+              'keystore/release_user': '"unbound_factory"',
+              'keystore/release_password': '"unboundFactory2026"',
+              'gradle_build/use_gradle_build': 'false'
+          }
+          for k, v in kv_updates.items():
+              pat = re.compile(r'^' + re.escape(k) + r'=.*$', re.MULTILINE)
+              if pat.search(text):
+                  text = pat.sub(f'{k}={v}', text)
+              else:
+                  text = text.rstrip() + f'\n{k}={v}\n'
+          with open(cfg_path, 'w', encoding='utf-8') as f:
+              f.write(text)
+          PYEOF
+          ~/.cache/unbound-godot/godot --headless --path . --import || ~/.cache/unbound-godot/godot --headless --path . --quit || true
+
+      - name: Export Signed Android APK
+        if: ${{ inputs.mode != 'movie' }}
         working-directory: ${{ inputs.project_dir }}
         run: |
-          ~/.cache/unbound-godot/godot --headless --path . --import --quit || true
+          mkdir -p _apk_out
+          chmod +x ~/.cache/unbound-godot/godot
+          if [ "${{ inputs.variant }}" = "release" ]; then
+            OUT="_apk_out/godot-release.apk"
+            ~/.cache/unbound-godot/godot --headless --path . --export-release "Android" "$OUT"
+          else
+            OUT="_apk_out/godot-debug.apk"
+            ~/.cache/unbound-godot/godot --headless --path . --export-debug "Android" "$OUT"
+          fi
+          STORE_PATH="${{ github.workspace }}/unbound_factory.jks"
+          APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
+          if [ -n "$APKSIGNER" ] && [ -f "$OUT" ]; then
+            "$APKSIGNER" sign --ks "$STORE_PATH" --ks-key-alias unbound_factory \
+              --ks-pass pass:unboundFactory2026 --key-pass pass:unboundFactory2026 "$OUT"
+          fi
+          ls -lh _apk_out/
 
-      - name: Build Android APK
-        if: inputs.mode != 'movie'
+      - name: Render 3D Cartoon Video MP4
+        if: ${{ inputs.mode == 'movie' }}
         working-directory: ${{ inputs.project_dir }}
-        env:
-          BUILD_VARIANT: ${{ inputs.variant }}
-          BUILD_ID: ${{ inputs.build_id }}
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/unbound_factory.jks
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: unbound_factory
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: unboundFactory2026
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/unbound_factory.jks
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: unbound_factory
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: unboundFactory2026
-        run: |
-          mkdir -p build
-          OUT_APK="build/unbound-${BUILD_ID}-${BUILD_VARIANT}.apk"
-          EXPORT_FLAG="--export-release"
-          if [ "$BUILD_VARIANT" = "debug" ]; then
-            EXPORT_FLAG="--export-debug"
-          fi
-          ~/.cache/unbound-godot/godot --headless --path . "$EXPORT_FLAG" "Android" "$OUT_APK"
-          if [ ! -s "$OUT_APK" ]; then
-            echo "Error: APK was not generated at $OUT_APK"
-            exit 1
-          fi
-          if command -v apksigner >/dev/null 2>&1; then
-            if ! apksigner verify "$OUT_APK" >/dev/null 2>&1; then
-              apksigner sign \
-                --ks "${GITHUB_WORKSPACE}/unbound_factory.jks" \
-                --ks-key-alias unbound_factory \
-                --ks-pass pass:unboundFactory2026 \
-                --key-pass pass:unboundFactory2026 \
-                "$OUT_APK"
-            fi
-          fi
-          ls -lh build/*.apk
-
-      - name: Upload APK Artifact
-        if: inputs.mode != 'movie'
-        uses: actions/upload-artifact@v4
-        with:
-          name: unbound-godot-apk-${{ inputs.build_id }}
-          path: ${{ inputs.project_dir }}/build/*.apk
-          if-no-files-found: error
-
-      - name: Install Movie Render Dependencies
-        if: inputs.mode == 'movie'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb ffmpeg mesa-utils libgl1-mesa-dri
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 ffmpeg
+          mkdir -p _apk_out
+          FRAMES="${{ inputs.movie_frames }}"
+          if [ -z "$FRAMES" ]; then FRAMES=300; fi
+          xvfb-run -a ~/.cache/unbound-godot/godot --path . \
+            --rendering-driver opengl3 --rendering-method gl_compatibility \
+            --write-movie _apk_out/raw_movie.avi --fixed-fps 30 --quit-after "$FRAMES"
+          ffmpeg -y -i _apk_out/raw_movie.avi -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart _apk_out/rendered_scene.mp4
+          rm -f _apk_out/raw_movie.avi
+          ls -lh _apk_out/
 
-      - name: Render Movie Output
-        if: inputs.mode == 'movie'
-        working-directory: ${{ inputs.project_dir }}
-        env:
-          MOVIE_FRAMES: ${{ inputs.movie_frames }}
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          mkdir -p build
-          FRAMES="${MOVIE_FRAMES:-300}"
-          xvfb-run -a -s "-screen 0 1280x720x24" \
-            ~/.cache/unbound-godot/godot --path . \
-            --rendering-driver opengl3 \
-            --write-movie "$PWD/build/movie.avi" \
-            --fixed-fps 30 \
-            --quit-after "$FRAMES"
-          ffmpeg -y -i build/movie.avi -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart build/render.mp4
-          ls -lh build/render.mp4
-
-      - name: Upload Movie Artifact
-        if: inputs.mode == 'movie'
+      - name: Upload APK Artifact
+        if: ${{ inputs.mode != 'movie' }}
         uses: actions/upload-artifact@v4
         with:
-          name: unbound-godot-movie-${{ inputs.build_id }}
-          path: ${{ inputs.project_dir }}/build/*.mp4
+          name: unbound-apk-${{ inputs.build_id }}
+          path: ${{ inputs.project_dir }}/_apk_out/*.apk
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Video Artifact
+        if: ${{ inputs.mode == 'movie' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbound-video-${{ inputs.build_id }}
+          path: ${{ inputs.project_dir }}/_apk_out/*.mp4
+          if-no-files-found: error
+          retention-days: 7
