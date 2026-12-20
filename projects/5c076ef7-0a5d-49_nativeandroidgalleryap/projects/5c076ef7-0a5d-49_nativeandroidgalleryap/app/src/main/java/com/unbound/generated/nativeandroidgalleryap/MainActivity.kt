@@ -1,18 +1,24 @@
 package com.unbound.generated.nativeandroidgalleryap
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -39,9 +45,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+fun triggerVibration(context: Context) {
+    try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            val vibrator = vibratorManager.defaultVibrator
+            vibrator.vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                vibrator.vibrate(50)
+            }
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+}
+
 @Composable
 fun MainGalleryApp(mediaRepository: MediaRepository) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     val permissionString = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -62,6 +89,23 @@ fun MainGalleryApp(mediaRepository: MediaRepository) {
     // Navigation states
     var selectedFolder by remember { mutableStateOf<FolderGroup?>(null) }
     var selectedPhoto by remember { mutableStateOf<PhotoItem?>(null) }
+
+    // Delete permission sender launcher for Android 10+ scoped storage deletion request
+    val deleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            coroutineScope.launch {
+                isLoading = true
+                folders = mediaRepository.fetchMediaFolders()
+                selectedFolder?.let { curFolder ->
+                    val refreshed = folders.find { it.bucketId == curFolder.bucketId }
+                    selectedFolder = refreshed
+                }
+                isLoading = false
+            }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -104,9 +148,26 @@ fun MainGalleryApp(mediaRepository: MediaRepository) {
         } else {
             when {
                 selectedPhoto != null -> {
+                    val photosList = selectedFolder?.photos ?: listOf(selectedPhoto!!)
                     PhotoViewerScreen(
-                        photo = selectedPhoto!!,
-                        onBack = { selectedPhoto = null }
+                        photos = photosList,
+                        initialPhoto = selectedPhoto!!,
+                        onBack = { selectedPhoto = null },
+                        mediaRepository = mediaRepository,
+                        onPhotosDeleted = { _ ->
+                            coroutineScope.launch {
+                                isLoading = true
+                                folders = mediaRepository.fetchMediaFolders()
+                                selectedFolder?.let { cur ->
+                                    selectedFolder = folders.find { it.bucketId == cur.bucketId }
+                                }
+                                selectedPhoto = null
+                                isLoading = false
+                            }
+                        },
+                        onRequestDeleteIntent = { intentSender ->
+                            deleteLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                        }
                     )
                 }
                 selectedFolder != null -> {
