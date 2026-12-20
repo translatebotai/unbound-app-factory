@@ -1,0 +1,36 @@
+[
+    {
+        "file": "audio/intro.wav",
+        "text": "Is purani haveli mein bahut andhera hai... bahar nikalne ke liye pehle fuse aur main gate ki chabi dhundhni hogi.",
+        "voice": "hi-IN-MadhurNeural",
+        "rate": "-4%"
+    },
+    {
+        "file": "audio/fuse_pickup.wav",
+        "text": "Fuse mil gaya! Ab main hall ke power box aur golden key ko dhundhte hain.",
+        "voice": "hi-IN-MadhurNeural"
+    },
+    {
+        "file": "audio/hide_almirah.wav",
+        "text": "Koi aa raha hai... jaldi is almari ke andar chhup jate hain!",
+        "voice": "hi-IN-MadhurNeural",
+        "rate": "+4%"
+    },
+    {
+        "file": "audio/key_pickup.wav",
+        "text": "Sone ki chabi mil gayi! Ab seedha main gate ki taraf bhagte hain.",
+        "voice": "hi-IN-MadhurNeural",
+        "rate": "+2%"
+    },
+    {
+        "file": "audio/door_locked.wav",
+        "text": "Main gate band hai... pehle power switch mein fuse lagao aur chabi lao.",
+        "voice": "hi-IN-MadhurNeural",
+        "rate": "-2%"
+    },
+    {
+        "file": "audio/escaped.wav",
+        "text": "Bach gaye! Tumne is darawni haveli se safely escape kar liya hai.",
+        "voice": "hi-IN-MadhurNeural"
+    }
+]
