@@ -1,14 +1,12 @@
 extends Node
 
-## Centralized audio + voice-over + subtitle manager.
-## FIX 3: Removed procedural static noise generator. Crisp discrete footsteps,
-## UI clicks, door rattles, and Hinglish Voice-Over wavs loaded gracefully.
+## Centralized audio + Hindi/Hinglish voice-over + subtitle manager.
+## Pure clean SFX and discrete voice playback with zero background hiss.
 
 signal subtitle_changed(text: String, visible_now: bool)
 
 var muted: bool = false
 
-var _ambient_player: AudioStreamPlayer
 var _sfx_player: AudioStreamPlayer
 var _footstep_player: AudioStreamPlayer
 var _voice_player: AudioStreamPlayer
@@ -21,11 +19,6 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
-
-	_ambient_player = AudioStreamPlayer.new()
-	_ambient_player.bus = "Master"
-	_ambient_player.volume_db = -16.0
-	add_child(_ambient_player)
 
 	_sfx_player = AudioStreamPlayer.new()
 	_sfx_player.bus = "Master"
@@ -42,8 +35,7 @@ func _ready() -> void:
 	_voice_player.volume_db = 0.0
 	add_child(_voice_player)
 
-	_build_clean_sfx()
-	_start_ambient()
+	_build_procedural_sfx()
 
 
 func _process(delta: float) -> void:
@@ -100,8 +92,9 @@ func clear_subtitle() -> void:
 func _load_audio_file(file_stem: String) -> AudioStream:
 	var candidates := [
 		"res://audio/%s.wav" % file_stem,
+		"res://audio/hi_%s.wav" % file_stem,
 		"res://audio/%s.mp3" % file_stem,
-		"res://audio/%s.ogg" % file_stem,
+		"res://audio/hi_%s.mp3" % file_stem,
 	]
 	for path in candidates:
 		if ResourceLoader.exists(path):
@@ -111,21 +104,74 @@ func _load_audio_file(file_stem: String) -> AudioStream:
 	return null
 
 
-func _start_ambient() -> void:
-	var drone: AudioStreamWAV = _sfx_cache.get("ambient", null)
-	if drone != null:
-		_ambient_player.stream = drone
-		_ambient_player.play()
-
-
-func _build_clean_sfx() -> void:
-	_sfx_cache["ambient"] = _synth_ambient_drone(3.0, 22050)
+func _build_procedural_sfx() -> void:
 	_sfx_cache["footstep"] = _synth_footstep(0.14, 22050)
-	_sfx_cache["torch_click"] = _synth_click(0.045, 22050)
-	_sfx_cache["key_pickup"] = _synth_key_chime(0.75, 22050)
+	_sfx_cache["torch_click"] = _synth_click(0.05, 22050)
+	_sfx_cache["key_pickup"] = _synth_key_chime(0.8, 22050)
 	_sfx_cache["door_locked"] = _synth_door_rattle(0.38, 22050)
-	_sfx_cache["door_open"] = _synth_door_unlock(1.0, 22050)
-	_sfx_cache["wardrobe"] = _synth_wardrobe(0.5, 22050)
+	_sfx_cache["door_open"] = _synth_door_unlock(1.1, 22050)
+
+
+func _synth_footstep(duration: float, mix_rate: int) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * mix_rate)
+	samples.resize(count)
+	for i in range(count):
+		var t := float(i) / mix_rate
+		var env := exp(-t * 18.0)
+		var noise := randf_range(-1.0, 1.0) * env
+		samples[i] = noise * 0.45
+	return _make_wav(samples, mix_rate)
+
+
+func _synth_click(duration: float, mix_rate: int) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * mix_rate)
+	samples.resize(count)
+	for i in range(count):
+		var t := float(i) / mix_rate
+		var env := exp(-t * 60.0)
+		samples[i] = sin(t * 1200.0 * TAU) * env * 0.6
+	return _make_wav(samples, mix_rate)
+
+
+func _synth_key_chime(duration: float, mix_rate: int) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * mix_rate)
+	samples.resize(count)
+	for i in range(count):
+		var t := float(i) / mix_rate
+		var env := exp(-t * 5.0)
+		var tone1 = sin(t * 1318.5 * TAU) * 0.5
+		var tone2 = sin(t * 2637.0 * TAU) * 0.3
+		samples[i] = (tone1 + tone2) * env * 0.5
+	return _make_wav(samples, mix_rate)
+
+
+func _synth_door_rattle(duration: float, mix_rate: int) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * mix_rate)
+	samples.resize(count)
+	for i in range(count):
+		var t := float(i) / mix_rate
+		var env := exp(-t * 8.0)
+		var rumble = sin(t * 90.0 * TAU) * 0.6
+		var rattle = randf_range(-0.4, 0.4)
+		samples[i] = (rumble + rattle) * env * 0.5
+	return _make_wav(samples, mix_rate)
+
+
+func _synth_door_unlock(duration: float, mix_rate: int) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	var count := int(duration * mix_rate)
+	samples.resize(count)
+	for i in range(count):
+		var t := float(i) / mix_rate
+		var env := exp(-t * 4.0)
+		var sweep = 220.0 + t * 440.0
+		var tone = sin(t * sweep * TAU) * 0.6
+		samples[i] = tone * env * 0.5
+	return _make_wav(samples, mix_rate)
 
 
 func _make_wav(samples: PackedFloat32Array, mix_rate: int, loop: bool = false) -> AudioStreamWAV:
@@ -145,92 +191,3 @@ func _make_wav(samples: PackedFloat32Array, mix_rate: int, loop: bool = false) -
 		wav.loop_begin = 0
 		wav.loop_end = samples.size()
 	return wav
-
-
-func _synth_ambient_drone(duration: float, mix_rate: int) -> AudioStreamWAV:
-	var count := int(duration * mix_rate)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	for i in range(count):
-		var t := float(i) / mix_rate
-		var wave1 := sin(t * 55.0 * TAU) * 0.08
-		var wave2 := sin(t * 82.5 * TAU + sin(t * 0.5) * 0.5) * 0.05
-		var envelope := 0.5 + 0.5 * sin(t * (TAU / duration))
-		samples[i] = (wave1 + wave2) * envelope
-	return _make_wav(samples, mix_rate, true)
-
-
-func _synth_footstep(duration: float, mix_rate: int) -> AudioStreamWAV:
-	var count := int(duration * mix_rate)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 12345
-	for i in range(count):
-		var t := float(i) / mix_rate
-		var env := exp(-t * 18.0)
-		var noise := rng.randf_range(-1.0, 1.0) * env * 0.35
-		var thud := sin(t * 110.0 * TAU) * env * 0.6
-		samples[i] = noise + thud
-	return _make_wav(samples, mix_rate, false)
-
-
-func _synth_click(duration: float, mix_rate: int) -> AudioStreamWAV:
-	var count := int(duration * mix_rate)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	for i in range(count):
-		var t := float(i) / mix_rate
-		var env := exp(-t * 60.0)
-		samples[i] = sin(t * 1200.0 * TAU) * env * 0.5
-	return _make_wav(samples, mix_rate, false)
-
-
-func _synth_key_chime(duration: float, mix_rate: int) -> AudioStreamWAV:
-	var count := int(duration * mix_rate)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	for i in range(count):
-		var t := float(i) / mix_rate
-		var env := exp(-t * 5.0)
-		var chime := (sin(t * 1318.51 * TAU) + sin(t * 2093.0 * TAU) * 0.6) * env * 0.4
-		samples[i] = chime
-	return _make_wav(samples, mix_rate, false)
-
-
-func _synth_door_rattle(duration: float, mix_rate: int) -> AudioStreamWAV:
-	var count := int(duration * mix_rate)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var rng := RandomNumberGenerator.new()
-	for i in range(count):
-		var t := float(i) / mix_rate
-		var env := exp(-t * 8.0)
-		var noise := rng.randf_range(-1.0, 1.0) * env * 0.45
-		var clang := sin(t * 180.0 * TAU) * env * 0.4
-		samples[i] = noise + clang
-	return _make_wav(samples, mix_rate, false)
-
-
-func _synth_door_unlock(duration: float, mix_rate: int) -> AudioStreamWAV:
-	var count := int(duration * mix_rate)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	for i in range(count):
-		var t := float(i) / mix_rate
-		var env := exp(-t * 4.0)
-		var tone := (sin(t * 440.0 * TAU) + sin(t * 880.0 * TAU) * 0.5) * env * 0.4
-		samples[i] = tone
-	return _make_wav(samples, mix_rate, false)
-
-
-func _synth_wardrobe(duration: float, mix_rate: int) -> AudioStreamWAV:
-	var count := int(duration * mix_rate)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var rng := RandomNumberGenerator.new()
-	for i in range(count):
-		var t := float(i) / mix_rate
-		var env := exp(-t * 6.0)
-		samples[i] = rng.randf_range(-1.0, 1.0) * env * 0.5 + sin(t * 90.0 * TAU) * env * 0.3
-	return _make_wav(samples, mix_rate, false)

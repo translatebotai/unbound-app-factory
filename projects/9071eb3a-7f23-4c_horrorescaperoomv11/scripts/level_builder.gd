@@ -1,120 +1,159 @@
 extends Node3D
 
-## Level Builder for Horror Escape Room v1.1 (Granny-Style Mansion Expansion).
-## FIX 2: Configures SpotLight3D and OmniLight3D shadow_bias = 0.05, shadow_normal_bias = 2.0
-## to completely eliminate dark wall/floor flickering and banding.
+## Builds the dark room, wooden table, golden key, and exit door with zero shadow flicker.
 
-var key_scene: PackedScene
-var door_scene: PackedScene
-var enemy_scene: PackedScene
-var wardrobe_scene: PackedScene
-var item_scene: PackedScene
-
+const TextureFactory = preload("res://scripts/texture_factory.gd")
 
 func _ready() -> void:
-	_build_mansion()
+	_build_room()
 
+func _build_room() -> void:
+	var floor_mat = StandardMaterial3D.new()
+	floor_mat.albedo_color = Color(0.12, 0.12, 0.15, 1)
+	floor_mat.roughness = 0.8
+	floor_mat.metallic = 0.1
 
-func _build_mansion() -> void:
-	# Materials
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.11, 0.12, 0.15, 1.0)
-	wall_mat.roughness = 0.85
-
-	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.08, 0.07, 0.06, 1.0)
-	floor_mat.roughness = 0.65
-
-	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color(0.24, 0.15, 0.09, 1.0)
-	wood_mat.roughness = 0.55
-
-	# --- 1. STARTING ROOM (Spawn & Table with Golden Key) ---
-	_create_room(Vector3(0, 0, 0), Vector3(8, 3.5, 8), wall_mat, floor_mat)
-	_create_table(Vector3(2.0, 0, -2.0), wood_mat)
-
-	# --- 2. CORRIDOR ---
-	_create_room(Vector3(0, 0, -10), Vector3(3.5, 3.2, 12), wall_mat, floor_mat)
-
-	# --- 3. MANSION GRAND HALL (2 Floors) ---
-	_create_room(Vector3(0, 0, -22), Vector3(14, 6.0, 12), wall_mat, floor_mat)
-	# Second floor balcony
-	_create_box(Vector3(0, 3.0, -22), Vector3(14, 0.4, 4), floor_mat)
-
-	# --- 4. THREE ADJACENT ROOMS (Bedrooms / Study / Basement stairs) ---
-	_create_room(Vector3(-9, 0, -22), Vector3(6, 3.5, 8), wall_mat, floor_mat) # Room A
-	_create_room(Vector3(9, 0, -22), Vector3(6, 3.5, 8), wall_mat, floor_mat)  # Room B
-	_create_room(Vector3(0, -3.5, -22), Vector3(8, 3.5, 10), wall_mat, floor_mat) # Basement
-
-	# --- ATMOSPHERIC LIGHTS (FIX 2: shadow_bias and shadow_normal_bias set) ---
-	_add_omni_light(Vector3(0, 2.8, -2.0), Color(1.0, 0.8, 0.5), 2.5)
-	_add_omni_light(Vector3(0, 2.8, -10.0), Color(0.7, 0.8, 1.0), 2.0)
-	_add_omni_light(Vector3(0, 5.0, -22.0), Color(1.0, 0.65, 0.35), 4.5)
-	_add_omni_light(Vector3(-9, 2.8, -22.0), Color(0.8, 0.8, 0.9), 2.0)
-	_add_omni_light(Vector3(9, 2.8, -22.0), Color(0.9, 0.7, 0.6), 2.0)
-	_add_omni_light(Vector3(0, -1.5, -22.0), Color(0.6, 0.3, 0.2), 3.0)
-
-
-func _create_room(pos: Vector3, size: Vector3, wall_mat: Material, floor_mat: Material) -> void:
-	var room := Node3D.new()
-	room.position = pos
-	add_child(room)
+	var wall_mat = StandardMaterial3D.new()
+	wall_mat.albedo_color = Color(0.08, 0.09, 0.12, 1)
+	wall_mat.roughness = 0.9
 
 	# Floor
-	_create_box_node(room, Vector3(0, -size.y * 0.5, 0), Vector3(size.x, 0.4, size.z), floor_mat)
+	var floor_mesh = MeshInstance3D.new()
+	var plane = BoxMesh.new()
+	plane.size = Vector3(14.0, 0.4, 14.0)
+	floor_mesh.mesh = plane
+	floor_mesh.material_override = floor_mat
+	floor_mesh.position = Vector3(0, -0.2, 0)
+	
+	var floor_body = StaticBody3D.new()
+	var floor_shape = CollisionShape3D.new()
+	var box_shape = BoxShape3D.new()
+	box_shape.size = Vector3(14.0, 0.4, 14.0)
+	floor_shape.shape = box_shape
+	floor_body.add_child(floor_shape)
+	floor_mesh.add_child(floor_body)
+	add_child(floor_mesh)
+
 	# Ceiling
-	_create_box_node(room, Vector3(0, size.y * 0.5, 0), Vector3(size.x, 0.4, size.z), wall_mat)
-	# Walls (4 sides with doorway gaps accounted for implicitly)
-	_create_box_node(room, Vector3(0, 0, -size.z * 0.5), Vector3(size.x, size.y, 0.4), wall_mat)
-	_create_box_node(room, Vector3(0, 0, size.z * 0.5), Vector3(size.x, size.y, 0.4), wall_mat)
-	_create_box_node(room, Vector3(-size.x * 0.5, 0, 0), Vector3(0.4, size.y, size.z), wall_mat)
-	_create_box_node(room, Vector3(size.x * 0.5, 0, 0), Vector3(0.4, size.y, size.z), wall_mat)
+	var ceil_mesh = MeshInstance3D.new()
+	ceil_mesh.mesh = plane
+	ceil_mesh.material_override = wall_mat
+	ceil_mesh.position = Vector3(0, 4.2, 0)
+	var ceil_body = StaticBody3D.new()
+	var ceil_shape = CollisionShape3D.new()
+	var c_box = BoxShape3D.new()
+	c_box.size = Vector3(14.0, 0.4, 14.0)
+	ceil_shape.shape = c_box
+	ceil_body.add_child(ceil_shape)
+	ceil_mesh.add_child(ceil_body)
+	add_child(ceil_mesh)
 
+	# Walls
+	_create_wall(Vector3(0, 2.0, -7.0), Vector3(14.0, 4.0, 0.4), wall_mat)
+	_create_wall(Vector3(0, 2.0, 7.0), Vector3(14.0, 4.0, 0.4), wall_mat)
+	_create_wall(Vector3(-7.0, 2.0, 0.0), Vector3(0.4, 4.0, 14.0), wall_mat)
+	_create_wall(Vector3(7.0, 2.0, 0.0), Vector3(0.4, 4.0, 14.0), wall_mat)
 
-func _create_box(pos: Vector3, size: Vector3, mat: Material) -> void:
-	_create_box_node(self, pos, size, mat)
+	# Corridor leading to exit
+	_create_wall(Vector3(-2.5, 2.0, -11.0), Vector3(9.0, 4.0, 0.4), wall_mat)
+	_create_wall(Vector3(4.5, 2.0, -11.0), Vector3(5.0, 4.0, 0.4), wall_mat) # Gap for door at x=2.0
+	_create_wall(Vector3(-5.0, 2.0, -9.0), Vector3(0.4, 4.0, 4.0), wall_mat)
+	_create_wall(Vector3(7.0, 2.0, -9.0), Vector3(0.4, 4.0, 4.0), wall_mat)
 
+	# Wooden Table
+	_create_table(Vector3(0, 0, -3.0))
 
-func _create_box_node(parent: Node, pos: Vector3, size: Vector3, mat: Material) -> void:
-	var body := StaticBody3D.new()
-	body.position = pos
-	parent.add_child(body)
+	# Exit Door Frame
+	_create_exit_door(Vector3(2.0, 0, -11.0))
 
-	var mesh_inst := MeshInstance3D.new()
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = size
-	mesh_inst.mesh = box_mesh
-	mesh_inst.material_override = mat
-	body.add_child(mesh_inst)
+	# Ambient OmniLight with zero flicker bias
+	var room_light = OmniLight3D.new()
+	room_light.light_color = Color(0.9, 0.85, 0.7, 1)
+	room_light.light_energy = 0.6
+	room_light.omni_range = 8.0
+	room_light.shadow_enabled = true
+	room_light.shadow_bias = 0.05
+	room_light.shadow_normal_bias = 2.0
+	room_light.position = Vector3(0, 3.5, 0)
+	add_child(room_light)
 
-	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = size
-	col.shape = shape
-	body.add_child(col)
+func _create_wall(pos: Vector3, size: Vector3, mat: Material) -> void:
+	var wall = MeshInstance3D.new()
+	var box = BoxMesh.new()
+	box.size = size
+	wall.mesh = box
+	wall.material_override = mat
+	wall.position = pos
 
+	var body = StaticBody3D.new()
+	var shape = CollisionShape3D.new()
+	var bshape = BoxShape3D.new()
+	bshape.size = size
+	shape.shape = bshape
+	body.add_child(shape)
+	wall.add_child(body)
+	add_child(wall)
 
-func _create_table(pos: Vector3, wood_mat: Material) -> void:
-	var table := Node3D.new()
-	table.position = pos
-	add_child(table)
+func _create_table(pos: Vector3) -> void:
+	var table_root = Node3D.new()
+	table_root.position = pos
 
-	# Table Top
-	_create_box_node(table, Vector3(0, 0.8, 0), Vector3(1.6, 0.12, 1.0), wood_mat)
-	# 4 Legs
-	_create_box_node(table, Vector3(-0.7, 0.4, -0.4), Vector3(0.12, 0.8, 0.12), wood_mat)
-	_create_box_node(table, Vector3(0.7, 0.4, -0.4), Vector3(0.12, 0.8, 0.12), wood_mat)
-	_create_box_node(table, Vector3(-0.7, 0.4, 0.4), Vector3(0.12, 0.8, 0.12), wood_mat)
-	_create_box_node(table, Vector3(0.7, 0.4, 0.4), Vector3(0.12, 0.8, 0.12), wood_mat)
+	var wood_mat = StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.32, 0.18, 0.09, 1)
+	wood_mat.roughness = 0.6
 
+	# Top
+	var top = MeshInstance3D.new()
+	var top_mesh = BoxMesh.new()
+	top_mesh.size = Vector3(1.6, 0.1, 1.0)
+	top.mesh = top_mesh
+	top.material_override = wood_mat
+	top.position = Vector3(0, 0.9, 0)
+	
+	var body = StaticBody3D.new()
+	var shape = CollisionShape3D.new()
+	var bshape = BoxShape3D.new()
+	bshape.size = Vector3(1.6, 0.9, 1.0)
+	shape.shape = bshape
+	body.add_child(shape)
+	top.add_child(body)
+	table_root.add_child(top)
 
-func _add_omni_light(pos: Vector3, color: Color, energy: float) -> void:
-	var light := OmniLight3D.new()
-	light.position = pos
-	light.light_color = color
-	light.light_energy = energy
-	light.shadow_enabled = true
-	light.shadow_bias = 0.05
-	light.shadow_normal_bias = 2.0
-	light.omni_range = 14.0
-	add_child(light)
+	# Legs
+	for x in [-0.7, 0.7]:
+		for z in [-0.4, 0.4]:
+			var leg = MeshInstance3D.new()
+			var leg_mesh = CylinderMesh.new()
+			leg_mesh.top_radius = 0.05
+			leg_mesh.bottom_radius = 0.04
+			leg_mesh.height = 0.9
+			leg.mesh = leg_mesh
+			leg.material_override = wood_mat
+			leg.position = Vector3(x, 0.45, z)
+			table_root.add_child(leg)
+
+	add_child(table_root)
+
+func _create_exit_door(pos: Vector3) -> void:
+	var door_scene = preload("res://scripts/exit_door.gd")
+	var door_area = door_scene.new()
+	door_area.name = "ExitDoorArea"
+	door_area.position = pos
+
+	var col = CollisionShape3D.new()
+	var box = BoxShape3D.new()
+	box.size = Vector3(1.4, 2.6, 1.0)
+	col.shape = box
+	door_area.add_child(col)
+
+	var door_mesh = MeshInstance3D.new()
+	var dmesh = BoxMesh.new()
+	dmesh.size = Vector3(1.2, 2.4, 0.15)
+	door_mesh.mesh = dmesh
+	
+	var dmat = StandardMaterial3D.new()
+	dmat.albedo_color = Color(0.24, 0.14, 0.08, 1)
+	door_mesh.material_override = dmat
+	door_area.add_child(door_mesh)
+
+	add_child(door_area)
