@@ -27,6 +27,7 @@ import com.unbound.generated.nativeandroidgalleryap.model.FolderGroup
 import com.unbound.generated.nativeandroidgalleryap.model.PhotoItem
 import com.unbound.generated.nativeandroidgalleryap.ui.screens.FolderDetailScreen
 import com.unbound.generated.nativeandroidgalleryap.ui.screens.FolderListScreen
+import com.unbound.generated.nativeandroidgalleryap.ui.screens.PermissionRequestScreen
 import com.unbound.generated.nativeandroidgalleryap.ui.screens.PhotoViewerScreen
 import com.unbound.generated.nativeandroidgalleryap.ui.theme.NativeGalleryTheme
 import kotlinx.coroutines.launch
@@ -183,44 +184,6 @@ fun MainGalleryApp(mediaRepository: MediaRepository) {
                         onFolderClick = { folder -> selectedFolder = folder }
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun PermissionRequestScreen(onRequestPermission: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = "Storage Permission Required",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "To display your photos organized by folders (such as WhatsApp, Chrome, Camera, etc.), this app needs access to your device media storage.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onRequestPermission,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(text = "Grant Permission")
             }
         }
     }
