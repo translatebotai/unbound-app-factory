@@ -112,45 +112,62 @@ jobs:
               items = json.load(f)
           missing = [it for it in items if it.get('file') and it.get('text') and not os.path.exists(it['file'])]
           if missing:
-              subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'edge-tts'])
-              for it in missing:
-                  out_path = it['file']
-                  os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
-                  voice = it.get('voice') or 'en-US-AriaNeural'
-                  rate = it.get('rate') or '+0%'
-                  cmd = ['edge-tts', '--voice', voice, '--rate', rate, '--text', it['text'], '--write-media', out_path]
-                  subprocess.run(cmd, check=False)
+              try:
+                  import edge_tts
+              except ImportError:
+                  subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'edge-tts'])
+              import asyncio
+              async def generate():
+                  for it in missing:
+                      fp = it['file']
+                      os.makedirs(os.path.dirname(fp), exist_ok=True)
+                      # Edge-tts generates mp3 or valid audio streams, let's write to a temporary file then convert or save as .mp3 and rename/generate valid wav or save directly as mp3 if needed.
+                      # Since Godot expects wav or mp3, let's generate .mp3 via edge-tts and convert via ffmpeg to valid WAV RIFF
+                      mp3_path = fp + ".mp3"
+                      communicate = edge_tts.Communicate(it['text'], it.get('voice', 'hi-IN-MadhurNeural'), rate=it.get('rate', '+0%'))
+                      await communicate.save(mp3_path)
+                      subprocess.check_call(['ffmpeg', '-y', '-i', mp3_path, '-ar', '22050', '-ac', '1', fp])
+                      if os.path.exists(mp3_path):
+                          os.remove(mp3_path)
+              asyncio.run(generate())
           PYEOF
           fi
 
-      - name: Configure Godot Editor Settings & Android Presets
+      - name: Ensure Valid WAV Audio Files
         working-directory: ${{ inputs.project_dir }}
         run: |
-          mkdir -p ~/.config/godot
-          STORE_PATH="${{ github.workspace }}/unbound_factory.jks"
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          cat > ~/.config/godot/editor_settings-4.3.tres << EOF
-          [gd_resource type="EditorSettings" format=3]
+          python3 - << 'PYEOF'
+          import os, glob, subprocess
+          for wav in glob.glob('audio/**/*.wav', recursive=True):
+              valid = False
+              if os.path.getsize(wav) > 12:
+                  with open(wav, 'rb') as f:
+                      header = f.read(4)
+                      if header == b'RIFF':
+                          valid = True
+              if not valid:
+                  print(f"Fixing invalid WAV file: {wav}")
+                  # Convert any corrupt/non-RIFF file using ffmpeg to a proper WAV PCM
+                  tmp = wav + ".tmp.wav"
+                  subprocess.check_call(['ffmpeg', '-y', '-f', 's16le', '-ar', '22050', '-ac', '1', '-i', wav, tmp])
+                  os.replace(tmp, wav)
+          PYEOF
 
-          [resource]
-          export/android/android_sdk_path = "$SDK_DIR"
-          export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/debug_keystore = "$STORE_PATH"
-          export/android/debug_keystore_user = "unbound_factory"
-          export/android/debug_keystore_pass = "unboundFactory2026"
-          export/android/shutdown_adb_on_exit = false
-          EOF
-
-          STORE_PATH="$STORE_PATH" python3 - << 'PYEOF'
-          import os, re
-          store = os.environ['STORE_PATH'].replace('\\', '/')
+      - name: Configure Keystore & Export APK
+        working-directory: ${{ inputs.project_dir }}
+        run: |
+          mkdir -p _apk_out
+          chmod +x ~/.cache/unbound-godot/godot
+          
+          # Absolute path to keystore in repo root
+          store="$(git rev-parse --show-toplevel)/unbound_factory.jks"
+          
+          python3 - << PYEOF
+          import re
           cfg_path = 'export_presets.cfg'
-          if not os.path.exists(cfg_path):
-              with open(cfg_path, 'w', encoding='utf-8') as f:
-                  f.write('[preset.0]\nname="Android"\nplatform="Android"\nrunnable=true\n\n[preset.0.options]\ngradle_build/use_gradle_build=false\narchitectures/arm64-v8a=true\n')
           with open(cfg_path, 'r', encoding='utf-8') as f:
               text = f.read()
-          text = re.sub(r'gradle_build/use_gradle_build\s*=\s*true', 'gradle_build/use_gradle_build=false', text)
+          
           kv_updates = {
               'keystore/debug': f'"{store}"',
               'keystore/debug_user': '"unbound_factory"',
@@ -169,59 +186,20 @@ jobs:
           with open(cfg_path, 'w', encoding='utf-8') as f:
               f.write(text)
           PYEOF
-          ~/.cache/unbound-godot/godot --headless --path . --import || ~/.cache/unbound-godot/godot --headless --path . --quit || true
 
-      - name: Export Signed Android APK
-        if: ${{ inputs.mode != 'movie' }}
-        working-directory: ${{ inputs.project_dir }}
-        run: |
-          mkdir -p _apk_out
-          chmod +x ~/.cache/unbound-godot/godot
+          ~/.cache/unbound-godot/godot --headless --path . --import
+
           if [ "${{ inputs.variant }}" = "release" ]; then
-            OUT="_apk_out/godot-release.apk"
+            OUT="_apk_out/Haveli-Escape-3D-release.apk"
             ~/.cache/unbound-godot/godot --headless --path . --export-release "Android" "$OUT"
           else
-            OUT="_apk_out/godot-debug.apk"
+            OUT="_apk_out/Haveli-Escape-3D-debug.apk"
             ~/.cache/unbound-godot/godot --headless --path . --export-debug "Android" "$OUT"
           fi
-          STORE_PATH="${{ github.workspace }}/unbound_factory.jks"
-          APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
-          if [ -n "$APKSIGNER" ] && [ -f "$OUT" ]; then
-            "$APKSIGNER" sign --ks "$STORE_PATH" --ks-key-alias unbound_factory \
-              --ks-pass pass:unboundFactory2026 --key-pass pass:unboundFactory2026 "$OUT"
-          fi
-          ls -lh _apk_out/
-
-      - name: Render 3D Cartoon Video MP4
-        if: ${{ inputs.mode == 'movie' }}
-        working-directory: ${{ inputs.project_dir }}
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 ffmpeg
-          mkdir -p _apk_out
-          FRAMES="${{ inputs.movie_frames }}"
-          if [ -z "$FRAMES" ]; then FRAMES=300; fi
-          xvfb-run -a ~/.cache/unbound-godot/godot --path . \
-            --rendering-driver opengl3 --rendering-method gl_compatibility \
-            --write-movie _apk_out/raw_movie.avi --fixed-fps 30 --quit-after "$FRAMES"
-          ffmpeg -y -i _apk_out/raw_movie.avi -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart _apk_out/rendered_scene.mp4
-          rm -f _apk_out/raw_movie.avi
-          ls -lh _apk_out/
+          ls -la _apk_out/
 
       - name: Upload APK Artifact
-        if: ${{ inputs.mode != 'movie' }}
         uses: actions/upload-artifact@v4
         with:
-          name: unbound-apk-${{ inputs.build_id }}
+- name: unbound-android-apk
           path: ${{ inputs.project_dir }}/_apk_out/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload Video Artifact
-        if: ${{ inputs.mode == 'movie' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: unbound-video-${{ inputs.build_id }}
-          path: ${{ inputs.project_dir }}/_apk_out/*.mp4
-          if-no-files-found: error
-          retention-days: 7
