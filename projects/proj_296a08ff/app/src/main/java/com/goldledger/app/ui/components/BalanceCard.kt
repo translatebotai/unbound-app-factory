@@ -110,7 +110,7 @@ fun BalanceCard(
             Spacer(modifier = Modifier.height(18.dp))
 
             HorizontalDivider(
-                thickness = 0.8.dp,
+                thickness = 0.7.dp,
                 color = GoldColors.BorderSubtle
             )
 
@@ -120,24 +120,24 @@ fun BalanceCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SummaryMetric(
+                BalanceStatItem(
                     label = "Income",
                     amount = totalIncome,
-                    accentColor = GoldColors.IncomeEmerald,
+                    accent = GoldColors.IncomeEmerald,
                     icon = Icons.Rounded.ArrowDownward,
                     modifier = Modifier.weight(1f)
                 )
-                SummaryMetric(
+                BalanceStatItem(
                     label = "Expense",
                     amount = totalExpense,
-                    accentColor = GoldColors.ExpenseRose,
+                    accent = GoldColors.ExpenseRose,
                     icon = Icons.Rounded.ArrowUpward,
                     modifier = Modifier.weight(1f)
                 )
-                SummaryMetric(
+                BalanceStatItem(
                     label = "Udhaar",
                     amount = pendingUdhaar,
-                    accentColor = GoldColors.UdhaarAmber,
+                    accent = GoldColors.UdhaarAmber,
                     icon = Icons.Rounded.Person,
                     modifier = Modifier.weight(1f)
                 )
@@ -147,30 +147,38 @@ fun BalanceCard(
 }
 
 @Composable
-private fun SummaryMetric(
+private fun BalanceStatItem(
     label: String,
     amount: Double,
-    accentColor: Color,
+    accent: Color,
     icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(GoldColors.CharcoalCard.copy(alpha = 0.85f))
+            .border(0.7.dp, GoldColors.BorderSubtle, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.16f)),
+                    .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = accentColor,
+                    tint = accent,
                     modifier = Modifier.size(12.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = label,
                 color = GoldColors.TextSecondary,
