@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -111,33 +110,36 @@ fun BalanceCard(
             Spacer(modifier = Modifier.height(18.dp))
 
             HorizontalDivider(
-                color = GoldColors.BorderSubtle,
-                thickness = 0.8.dp
+                thickness = 0.8.dp,
+                color = GoldColors.BorderSubtle
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                BalanceItem(
+                SummaryMetric(
                     label = "Income",
-                    amount = LedgerFormat.currency(totalIncome),
-                    color = GoldColors.IncomeEmerald,
-                    icon = Icons.Rounded.ArrowDownward
+                    amount = totalIncome,
+                    accentColor = GoldColors.IncomeEmerald,
+                    icon = Icons.Rounded.ArrowDownward,
+                    modifier = Modifier.weight(1f)
                 )
-                BalanceItem(
+                SummaryMetric(
                     label = "Expense",
-                    amount = LedgerFormat.currency(totalExpense),
-                    color = GoldColors.ExpenseRose,
-                    icon = Icons.Rounded.ArrowUpward
+                    amount = totalExpense,
+                    accentColor = GoldColors.ExpenseRose,
+                    icon = Icons.Rounded.ArrowUpward,
+                    modifier = Modifier.weight(1f)
                 )
-                BalanceItem(
-                    label = "Pending Udhaar",
-                    amount = LedgerFormat.currency(pendingUdhaar),
-                    color = GoldColors.UdhaarAmber,
-                    icon = Icons.Rounded.Person
+                SummaryMetric(
+                    label = "Udhaar",
+                    amount = pendingUdhaar,
+                    accentColor = GoldColors.UdhaarAmber,
+                    icon = Icons.Rounded.Person,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -145,44 +147,45 @@ fun BalanceCard(
 }
 
 @Composable
-private fun BalanceItem(
+private fun SummaryMetric(
     label: String,
-    amount: String,
-    color: Color,
-    icon: ImageVector
+    amount: Double,
+    accentColor: Color,
+    icon: ImageVector,
+    modifier: Modifier = Modifier
 ) {
-    Column(horizontalAlignment = Alignment.Start) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
-                    .background(color.copy(alpha = 0.15f)),
+                    .background(accentColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(11.dp)
+                    contentDescription = label,
+                    tint = accentColor,
+                    modifier = Modifier.size(12.dp)
                 )
             }
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
                 color = GoldColors.TextSecondary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = amount,
-            color = color,
+            text = LedgerFormat.currency(amount),
+            color = GoldColors.TextPrimary,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
