@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -91,8 +89,8 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
         totalIncome - totalExpense - pendingUdhaar
     }
 
-    val filteredEntries = remember(entries, searchQuery, selectedTab) {
-        val q = searchQuery.trim().lowercase()
+    val filteredEntries = remember(entries, selectedTab, searchQuery) {
+        val query = searchQuery.trim().lowercase()
         entries.filter { entry ->
             val matchesTab = when (selectedTab) {
                 FilterTab.ALL -> true
@@ -100,10 +98,9 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                 FilterTab.EXPENSE -> entry.type == EntryType.EXPENSE
                 FilterTab.UDHAAR -> entry.type == EntryType.UDHAAR
             }
-            val matchesQuery = q.isEmpty() ||
-                entry.title.lowercase().contains(q) ||
-                entry.category.lowercase().contains(q) ||
-                entry.amount.toString().contains(q)
+            val matchesQuery = query.isEmpty() ||
+                entry.title.lowercase().contains(query) ||
+                entry.category.lowercase().contains(query)
             matchesTab && matchesQuery
         }
     }
@@ -117,8 +114,7 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                     containerColor = GoldColors.ElevatedCard,
                     contentColor = GoldColors.TextPrimary,
                     actionColor = GoldColors.GoldBright,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
         },
@@ -128,9 +124,7 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                 containerColor = GoldColors.GoldPrimary,
                 contentColor = GoldColors.AmoledBlack,
                 shape = CircleShape,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .border(1.dp, GoldColors.GoldBright.copy(alpha = 0.7f), CircleShape)
+                modifier = Modifier.size(58.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
@@ -143,14 +137,12 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(GoldColors.AmoledBlack)
                 .padding(innerPadding)
-                .statusBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Top Brand Bar
+            // Top Brand Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -160,16 +152,16 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF1A1509))
-                            .border(0.9.dp, GoldColors.BorderGold, RoundedCornerShape(12.dp)),
+                            .clip(CircleShape)
+                            .background(Color(0x22D4AF37))
+                            .border(0.9.dp, GoldColors.BorderGold, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = null,
+                            contentDescription = "Gold Ledger",
                             tint = GoldColors.GoldBright,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
@@ -178,14 +170,12 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                             text = "Gold Ledger",
                             color = GoldColors.TextPrimary,
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.2.sp
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Expense & Udhaar Tracker",
-                            color = GoldColors.GoldMuted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            text = "Income, Expense & Udhaar",
+                            color = GoldColors.TextSecondary,
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -194,14 +184,13 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(GoldColors.CharcoalCard)
-                        .border(0.8.dp, GoldColors.BorderGold, RoundedCornerShape(50))
-                        .clickable { showAddDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .border(0.7.dp, GoldColors.BorderSubtle, RoundedCornerShape(50))
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = "+ Add",
+                        text = "${entries.size} Entries",
                         color = GoldColors.GoldBright,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -209,7 +198,7 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Luxury Balance Card
+            // Summary Balance Card
             BalanceCard(
                 totalBalance = totalBalance,
                 totalIncome = totalIncome,
@@ -217,17 +206,17 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                 pendingUdhaar = pendingUdhaar
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Search Field
+            // Search bar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        text = "Search person, note, category...",
+                        text = "Search notes, people or categories...",
                         color = GoldColors.TextTertiary,
-                        fontSize = 14.sp
+                        fontSize = 13.sp
                     )
                 },
                 leadingIcon = {
@@ -235,7 +224,7 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                         imageVector = Icons.Rounded.Search,
                         contentDescription = "Search",
                         tint = GoldColors.GoldMuted,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 },
                 trailingIcon = {
@@ -255,39 +244,33 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GoldColors.GoldPrimary,
                     unfocusedBorderColor = GoldColors.BorderSubtle,
+                    focusedContainerColor = GoldColors.CharcoalCard,
+                    unfocusedContainerColor = GoldColors.CharcoalCard,
                     focusedTextColor = GoldColors.TextPrimary,
                     unfocusedTextColor = GoldColors.TextPrimary,
-                    cursorColor = GoldColors.GoldPrimary,
-                    focusedContainerColor = GoldColors.CharcoalCard,
-                    unfocusedContainerColor = GoldColors.CharcoalCard
+                    cursorColor = GoldColors.GoldPrimary
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Filter Tabs
+            // Filter tabs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterTab.entries.forEach { tab ->
-                    val isSelected = selectedTab == tab
-                    val count = when (tab) {
-                        FilterTab.ALL -> entries.size
-                        FilterTab.INCOME -> entries.count { it.type == EntryType.INCOME }
-                        FilterTab.EXPENSE -> entries.count { it.type == EntryType.EXPENSE }
-                        FilterTab.UDHAAR -> entries.count { it.type == EntryType.UDHAAR }
-                    }
+                    val isSelected = tab == selectedTab
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
-                                if (isSelected) Color(0x2CD4AF37) else GoldColors.CharcoalCard
+                                if (isSelected) Color(0x28D4AF37) else GoldColors.CharcoalCard
                             )
                             .border(
-                                width = if (isSelected) 1.dp else 0.7.dp,
+                                width = 0.8.dp,
                                 color = if (isSelected) GoldColors.GoldPrimary else GoldColors.BorderSubtle,
                                 shape = RoundedCornerShape(12.dp)
                             )
@@ -296,9 +279,9 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "${tab.label} ($count)",
+                            text = tab.label,
                             color = if (isSelected) GoldColors.GoldBright else GoldColors.TextSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1
                         )
@@ -308,29 +291,7 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // List Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "RECENT TRANSACTIONS",
-                    color = GoldColors.GoldMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.4.sp
-                )
-                Text(
-                    text = "Swipe left to delete",
-                    color = GoldColors.TextTertiary,
-                    fontSize = 10.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Transactions List or Empty State
+            // Transactions List
             if (filteredEntries.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -340,14 +301,14 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 32.dp)
+                        modifier = Modifier.padding(horizontal = 24.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(58.dp)
+                                .size(56.dp)
                                 .clip(CircleShape)
                                 .background(GoldColors.CharcoalCard)
-                                .border(0.8.dp, GoldColors.BorderGold, CircleShape),
+                                .border(0.8.dp, GoldColors.BorderSubtle, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -357,9 +318,9 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                                 modifier = Modifier.size(26.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (searchQuery.isNotBlank()) "No matching entries" else "No entries yet",
+                            text = "No entries found",
                             color = GoldColors.TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
@@ -367,9 +328,9 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = if (searchQuery.isNotBlank()) {
-                                "Try a different keyword or switch the filter tab."
+                                "Try a different keyword or switch filters."
                             } else {
-                                "Tap the gold + button below to add your first income, expense or udhaar."
+                                "Tap the + button below to record your first entry."
                             },
                             color = GoldColors.TextSecondary,
                             fontSize = 12.sp,
@@ -383,7 +344,7 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp)
+                    contentPadding = PaddingValues(bottom = 92.dp)
                 ) {
                     items(
                         items = filteredEntries,
@@ -397,8 +358,8 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                                 scope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     val result = snackbarHostState.showSnackbar(
-                                        message = "Deleted \"${removed.title}\"",
-                                        actionLabel = "UNDO",
+                                        message = "Deleted \"${removed.title.ifBlank { removed.category }}\"",
+                                        actionLabel = "Undo",
                                         duration = SnackbarDuration.Short
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
@@ -409,11 +370,14 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
                             onToggleSettled = {
                                 updateEntries(
                                     entries.map {
-                                        if (it.id == entry.id) it.copy(isSettled = !it.isSettled) else it
+                                        if (it.id == entry.id) {
+                                            it.copy(isSettled = !it.isSettled)
+                                        } else {
+                                            it
+                                        }
                                     }
                                 )
-                            },
-                            modifier = Modifier.animateItem()
+                            }
                         )
                     }
                 }
@@ -425,15 +389,8 @@ fun GoldLedgerScreen(storage: LedgerStorage) {
         AddEntryDialog(
             onDismiss = { showAddDialog = false },
             onAdd = { newEntry ->
-                updateEntries(listOf(newEntry) + entries)
+                updateEntries(entries + newEntry)
                 showAddDialog = false
-                scope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(
-                        message = "Saved ${newEntry.type.label}",
-                        duration = SnackbarDuration.Short
-                    )
-                }
             }
         )
     }
