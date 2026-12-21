@@ -1,0 +1,41 @@
+{
+  "project": "Temple Arena Coin Collector",
+  "locale": "en-IN",
+  "cues": [
+    {
+      "id": "intro_start",
+      "speaker": "Temple Guide",
+      "subtitle": "Collect all 10 golden coins and dodge the crimson guardians!",
+      "duration_sec": 3.5,
+      "sfx": "none"
+    },
+    {
+      "id": "coin_halfway",
+      "speaker": "Temple Guide",
+      "subtitle": "Halfway there! Five sacred coins secured.",
+      "duration_sec": 2.4,
+      "sfx": "chime"
+    },
+    {
+      "id": "enemy_hit",
+      "speaker": "Temple Guide",
+      "subtitle": "Watch out! Jump over or dash past the red guardians.",
+      "duration_sec": 2.2,
+      "sfx": "hurt"
+    },
+    {
+      "id": "victory",
+      "speaker": "Temple Guide",
+      "subtitle": "Temple cleared! All 10 golden coins recovered.",
+      "duration_sec": 3.8,
+      "sfx": "victory"
+    },
+    {
+      "id": "game_over",
+      "speaker": "Temple Guide",
+      "subtitle": "Fallen in the arena. Tap Retry to challenge again!",
+      "duration_sec": 3.2,
+      "sfx": "gameover"
+    }
+  ]
+}
