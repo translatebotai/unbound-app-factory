@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back Card Peeking Out (Subtle Obsidian & Gold) -->
+    <path
+        android:pathData="M34,35 L68,28 C70.5,27.5 72.8,29.1 73.3,31.6 L75,40 L31,40 L31,38.5 C31,36.8 32.3,35.3 34,35 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="31"
+                android:startY="28"
+                android:endX="75"
+                android:endY="40">
+                <item android:color="#FFF7E28E" android:offset="0.0" />
+                <item android:color="#FFB88A1E" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Wallet Outer Shadow Base -->
+    <path
+        android:fillColor="#FF11100C"
+        android:pathData="M26,41 C26,37.7 28.7,35 32,35 L74,35 C77.3,35 80,37.7 80,41 L80,71 C80,74.3 77.3,77 74,77 L32,77 C28.7,77 26,74.3 26,71 Z" />
+
+    <!-- Metallic Gold Wallet Body -->
+    <path
+        android:pathData="M26,41 C26,37.7 28.7,35 32,35 L74,35 C77.3,35 80,37.7 80,41 L80,70 C80,73.3 77.3,76 74,76 L32,76 C28.7,76 26,73.3 26,70 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="26"
+                android:startY="35"
+                android:endX="80"
+                android:endY="76">
+                <item android:color="#FFFBE798" android:offset="0.0" />
+                <item android:color="#FFD4AF37" android:offset="0.45" />
+                <item android:color="#FF9E7214" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner Luxury Obsidian Panel -->
+    <path
+        android:fillColor="#FF12100B"
+        android:pathData="M29.5,41.5 C29.5,39.8 30.8,38.5 32.5,38.5 L73.5,38.5 C75.2,38.5 76.5,39.8 76.5,41.5 L76.5,69.5 C76.5,71.2 75.2,72.5 73.5,72.5 L32.5,72.5 C30.8,72.5 29.5,71.2 29.5,69.5 Z" />
+
+    <!-- Subtle Stitch Line Along Top -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="1.0"
+        android:strokeColor="#66D4AF37"
+        android:pathData="M33,42.5 L73,42.5" />
+
+    <!-- Gold ₹ Emblem Line Mark on Left -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#FFE9C85D"
+        android:pathData="M38,49.5 L48,49.5 M38,53.8 L48,53.8 M41.5,49.5 C46,49.5 46,57.5 40.5,57.5 L38,57.5 L45.5,65.5" />
+
+    <!-- Wallet Clasp Strap (Right Side) -->
+    <path
+        android:pathData="M59,49 C59,47.3 60.3,46 62,46 L81,46 C82.1,46 83,46.9 83,48 L83,63 C83,64.1 82.1,65 81,65 L62,65 C60.3,65 59,63.7 59,62 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="59"
+                android:startY="46"
+                android:endX="83"
+                android:endY="65">
+                <item android:color="#FFFBE798" android:offset="0.0" />
+                <item android:color="#FFD4AF37" android:offset="0.55" />
+                <item android:color="#FF9C7013" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Clasp Snap Button Ring -->
+    <path
+        android:fillColor="#FF14120C"
+        android:pathData="M67.5,55.5m-4.2,0a4.2,4.2 0,1 1,8.4 0a4.2,4.2 0,1 1,-8.4 0" />
+
+    <!-- Clasp Inner Gold Dot -->
+    <path
+        android:pathData="M67.5,55.5m-2.3,0a2.3,2.3 0,1 1,4.6 0a2.3,2.3 0,1 1,-4.6 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="65.2"
+                android:startY="53.2"
+                android:endX="69.8"
+                android:endY="57.8">
+                <item android:color="#FFFFF3B8" android:offset="0.0" />
+                <item android:color="#FFC99C24" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
