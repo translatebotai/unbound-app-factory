@@ -36,18 +36,6 @@
                 <item android:color="#0B0905" android:offset="1.0" />
             </gradient>
         </aapt:attr>
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="29"
-                android:startY="36"
-                android:endX="79"
-                android:endY="74">
-                <item android:color="#F8DC78" android:offset="0.0" />
-                <item android:color="#D4AF37" android:offset="0.5" />
-                <item android:color="#8B6914" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
     </path>
 
     <!-- Outer metallic gold wallet rim -->
@@ -95,15 +83,9 @@
         android:fillColor="#110E07"
         android:pathData="M61.2,55m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" />
 
-    <!-- Gold specular dot on clasp button -->
+    <!-- Subtle gold highlight dot inside clasp button -->
     <path
-        android:fillColor="#FBE184"
-        android:pathData="M60.2,54m-1.1,0a1.1,1.1 0,1 1,2.2 0a1.1,1.1 0,1 1,-2.2 0" />
+        android:fillColor="#F6D975"
+        android:pathData="M61.2,55m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0" />
 
-    <!-- Subtle decorative gold monogram lines on left side -->
-    <path
-        android:pathData="M37,51 L48,51 M37,55.5 L45,55.5 M37,60 L49,60"
-        android:strokeWidth="1.4"
-        android:strokeLineCap="round"
-        android:strokeColor="#88D4AF37" />
 </vector>
