@@ -9,6 +9,15 @@ on:
         description: 'App display name'
         required: false
         default: 'UnboundApp'
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'android_project/**'
+      - 'settings.gradle.kts'
+      - 'app/**'
+      - '.unbound_target_android'
 
 jobs:
   build-android:
@@ -25,13 +34,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Pre-Installed Android SDK
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0"
 
-      - name: Setup Gradle
+      - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
 
       - name: Ensure Persistent Factory Keystore
         run: |
@@ -48,28 +60,48 @@ jobs:
             git push || true
           fi
 
-      - name: Build Native Kotlin Release APK
-        working-directory: ${{ inputs.project_dir }}
+      - name: Prepare Project & Decode Custom Icons
+        env:
+          INPUT_DIR: ${{ github.event.inputs.project_dir }}
         run: |
+          PROJECT_DIR="${INPUT_DIR:-.}"
+          if [ "$PROJECT_DIR" = "." ] && [ -d android_project ]; then
+            PROJECT_DIR="android_project"
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          mkdir -p "$PROJECT_DIR"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$PROJECT_DIR/local.properties"
+          find "$PROJECT_DIR" -name "ic_launcher_custom.b64" | while read -r b64file; do
+            pngout="${b64file%.b64}.png"
+            base64 -d "$b64file" > "$pngout" || true
+          done
+
+      - name: Build Native Kotlin Release APK
+        run: |
+          cd "$PROJECT_DIR"
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
             ./gradlew assembleRelease --no-daemon --stacktrace
           else
-            gradle assembleRelease --no-daemon --stacktrace
+            GRADLE_VERSION=8.11.1 gradle assembleRelease --no-daemon --stacktrace || \
+            (/opt/gradle/bin/gradle assembleRelease --no-daemon --stacktrace 2>/dev/null) || \
+            (curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-8.11.1-bin.zip" && \
+             unzip -q -o /tmp/gradle.zip -d /tmp/gradle_dist && \
+             /tmp/gradle_dist/gradle-8.11.1/bin/gradle assembleRelease --no-daemon --stacktrace)
           fi
 
       - name: Sign & Prepare Final APK
         run: |
           mkdir -p out_apk
-          UNSIGNED_APK=$(find "${{ inputs.project_dir }}" -name "*-release-unsigned.apk" | head -n 1)
-          RELEASE_APK=$(find "${{ inputs.project_dir }}" -name "*-release.apk" | head -n 1)
+          UNSIGNED_APK=$(find "$PROJECT_DIR" -name "*-release-unsigned.apk" | head -n 1)
+          RELEASE_APK=$(find "$PROJECT_DIR" -name "*-release.apk" | head -n 1)
           TARGET_APK="${RELEASE_APK:-$UNSIGNED_APK}"
           if [ -z "$TARGET_APK" ]; then
-            echo "##[error]No release APK produced by Gradle"
+            echo "##[error]No release APK produced by Gradle in $PROJECT_DIR"
             exit 1
           fi
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name zipalign | sort -V | tail -n 1)
+          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
+          ZIPALIGN=$(find "$ANDROID_SDK_ROOT/build-tools" -name zipalign | sort -V | tail -n 1)
           "$ZIPALIGN" -f -p 4 "$TARGET_APK" out_apk/aligned.apk
           "$APKSIGNER" sign --ks keystore/unbound_factory.jks \
             --ks-key-alias unbound_factory \
