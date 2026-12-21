@@ -1,0 +1,174 @@
+name: Unbound Godot 4 Game & Cartoon Factory
+on:
+  workflow_dispatch:
+    inputs:
+      project_dir:
+        description: 'Godot project directory'
+        required: true
+      build_mode:
+        description: 'game or video'
+        required: true
+        default: 'game'
+      app_name:
+        description: 'Project display name'
+        required: false
+        default: 'UnboundGodot'
+      duration_frames:
+        description: 'Movie render frame count'
+        required: false
+        default: '360'
+
+jobs:
+  build-godot:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Factory Repo
+        uses: actions/checkout@v4
+
+      - name: Cache Godot 4.3 Engine & Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot_bin
+            ~/.local/share/godot/export_templates
+          key: godot-4.3-stable-android-v1
+
+      - name: Install Godot 4.3 Headless & Android Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot_bin ~/.local/share/godot/export_templates/4.3.stable
+          curl -fSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
+          unzip -o /tmp/godot.zip -d /tmp/godot_bin
+          mv /tmp/godot_bin/Godot_v4.3-stable_linux.x86_64 /tmp/godot_bin/godot
+          chmod +x /tmp/godot_bin/godot
+          curl -fSL -o /tmp/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
+          unzip -o /tmp/templates.tpz -d /tmp/tpl_extract
+          mv /tmp/tpl_extract/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_extract
+
+      - name: Set up JDK 17 & Android SDK (Game Mode)
+        if: inputs.build_mode == 'game'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (Game Mode)
+        if: inputs.build_mode == 'game'
+        uses: android-actions/setup-android@v3
+
+      - name: Cache CC0 3D Asset Library
+        uses: actions/cache@v4
+        with:
+          path: /tmp/cc0_assets
+          key: unbound-cc0-glb-v1
+
+      - name: Fetch Curated CC0 3D Models & Audio Tools
+        run: |
+          mkdir -p /tmp/cc0_assets "${{ inputs.project_dir }}/assets/cc0" "${{ inputs.project_dir }}/audio"
+          if [ ! -f /tmp/cc0_assets/.ready ]; then
+            curl -fsSL -o /tmp/cc0_assets/CesiumMan.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb" || true
+            curl -fsSL -o /tmp/cc0_assets/Fox.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb" || true
+            curl -fsSL -o /tmp/cc0_assets/BoxAnimated.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb" || true
+            touch /tmp/cc0_assets/.ready
+          fi
+          cp -n /tmp/cc0_assets/*.glb "${{ inputs.project_dir }}/assets/cc0/" 2>/dev/null || true
+
+      - name: Synthesize Missing Voice Audio via Edge-TTS
+        run: |
+          MANIFEST="${{ inputs.project_dir }}/audio/voice_manifest.json"
+          if [ -f "$MANIFEST" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq python3-pip ffmpeg
+            pip3 install --quiet edge-tts || true
+            python3 - << 'PYEOF'
+          import json, os, subprocess
+          pdir = "${{ inputs.project_dir }}"
+          mpath = os.path.join(pdir, "audio", "voice_manifest.json")
+          with open(mpath, "r", encoding="utf-8") as f:
+              lines = json.load(f)
+          for item in lines:
+              out = os.path.join(pdir, "audio", item.get("file", "line.mp3"))
+              if not os.path.exists(out):
+                  voice = item.get("voice", "hi-IN-MadhurNeural")
+                  if "-" not in voice:
+                      voice = "en-IN-PrabhatNeural"
+                  text = item.get("text", "Hello!")
+                  subprocess.run(["edge-tts", "--voice", voice, "--text", text, "--write-media", out], check=False)
+          PYEOF
+          fi
+
+      - name: Ensure Persistent Keystore & Export Godot Android APK
+        if: inputs.build_mode == 'game'
+        run: |
+          mkdir -p keystore out_apk
+          if [ ! -f keystore/unbound_factory.jks ]; then
+            keytool -genkeypair -noprompt -keystore keystore/unbound_factory.jks \
+              -alias unbound_factory -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass unboundfactory2026 -keypass unboundfactory2026 \
+              -dname "CN=Unbound Factory, OU=Studio, O=Unbound, C=IN"
+            git config user.name "unbound-factory-bot"
+            git config user.email "bot@unbound.forge"
+            git add keystore/unbound_factory.jks
+            git commit -m "chore: init persistent unbound_factory.jks" || true
+            git push || true
+          fi
+          mkdir -p ~/.config/godot
+          cat << EOF > ~/.config/godot/editor_settings-4.3.tres
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$PWD/keystore/unbound_factory.jks"
+          export/android/debug_keystore_user = "unbound_factory"
+          export/android/debug_keystore_pass = "unboundfactory2026"
+          EOF
+          /tmp/godot_bin/godot --headless --path "${{ inputs.project_dir }}" --import --quit || true
+          /tmp/godot_bin/godot --headless --path "${{ inputs.project_dir }}" --export-release "Android" "$PWD/out_apk/game-release.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" sign --ks keystore/unbound_factory.jks \
+            --ks-key-alias unbound_factory \
+            --ks-pass pass:unboundfactory2026 \
+            --key-pass pass:unboundfactory2026 \
+            --out out_apk/app-release.apk \
+            out_apk/game-release.apk
+
+      - name: Upload Godot APK Artifact
+        if: inputs.build_mode == 'game'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbound-apk
+          path: out_apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Render 3D Cartoon Video Episode (Godot Movie Maker + FFmpeg)
+        if: inputs.build_mode == 'video'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb mesa-utils libvulkan1
+          mkdir -p out_video
+          /tmp/godot_bin/godot --headless --path "${{ inputs.project_dir }}" --import --quit || true
+          xvfb-run -a /tmp/godot_bin/godot --rendering-driver opengl3 --path "${{ inputs.project_dir }}" \
+            --write-movie "$PWD/out_video/render.avi" --fixed-fps 30 --quit-after "${{ inputs.duration_frames }}"
+          AUDIO_ARGS=""
+          if ls "${{ inputs.project_dir }}/audio/"*.mp3 1> /dev/null 2>&1; then
+            ls "${{ inputs.project_dir }}/audio/"*.mp3 | sort | sed "s/^/file '/;s/$/'/" > /tmp/concat.txt
+            ffmpeg -y -f concat -safe 0 -i /tmp/concat.txt -c:a aac /tmp/dialogue.m4a || true
+            if [ -f /tmp/dialogue.m4a ]; then
+              ffmpeg -y -i out_video/render.avi -i /tmp/dialogue.m4a -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest out_video/cartoon_episode.mp4
+            else
+              ffmpeg -y -i out_video/render.avi -c:v libx264 -pix_fmt yuv420p out_video/cartoon_episode.mp4
+            fi
+          else
+            ffmpeg -y -i out_video/render.avi -c:v libx264 -pix_fmt yuv420p out_video/cartoon_episode.mp4
+          fi
+
+      - name: Upload 3D Cartoon Video MP4
+        if: inputs.build_mode == 'video'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbound-video
+          path: out_video/cartoon_episode.mp4
+          if-no-files-found: error
