@@ -1,0 +1,31 @@
+{
+  "title": "Sun Temple Coin Trial",
+  "locale": "en-IN",
+  "cues": {
+    "intro": {
+      "speaker": "Temple Guide",
+      "text": "Collect all 10 sacred golden coins and dodge the red sentinel cubes!",
+      "duration": 4.2
+    },
+    "halfway": {
+      "speaker": "Temple Guide",
+      "text": "Halfway there! Watch the patrolling guardians near the stone plinths.",
+      "duration": 3.5
+    },
+    "hit": {
+      "speaker": "Temple Guide",
+      "text": "Ouch! Keep moving and use Jump to leap past the sentinels.",
+      "duration": 2.6
+    },
+    "victory": {
+      "speaker": "Temple Guide",
+      "text": "Victory! You claimed all 10 Temple Coins!",
+      "duration": 4.5
+    },
+    "gameover": {
+      "speaker": "Temple Guide",
+      "text": "The guardians caught you. Tap Restart to try again!",
+      "duration": 4.5
+    }
+  }
+}
