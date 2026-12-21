@@ -64,6 +64,23 @@ fun AddEntryDialog(
     val dialogShape = RoundedCornerShape(26.dp)
     val categories = LedgerCategories.forType(selectedType)
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = GoldColors.GoldPrimary,
+        unfocusedBorderColor = GoldColors.BorderSubtle,
+        errorBorderColor = GoldColors.ExpenseRose,
+        focusedTextColor = GoldColors.TextPrimary,
+        unfocusedTextColor = GoldColors.TextPrimary,
+        focusedContainerColor = GoldColors.CharcoalCard,
+        unfocusedContainerColor = GoldColors.CharcoalCard,
+        cursorColor = GoldColors.GoldBright,
+        focusedLabelColor = GoldColors.GoldBright,
+        unfocusedLabelColor = GoldColors.TextSecondary,
+        focusedPlaceholderColor = GoldColors.TextTertiary,
+        unfocusedPlaceholderColor = GoldColors.TextTertiary,
+        focusedPrefixColor = GoldColors.GoldBright,
+        unfocusedPrefixColor = GoldColors.TextSecondary
+    )
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -77,7 +94,6 @@ fun AddEntryDialog(
                 .border(1.1.dp, GoldColors.GoldBorderBrush, dialogShape)
                 .padding(20.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -96,11 +112,10 @@ fun AddEntryDialog(
                         fontSize = 12.sp
                     )
                 }
-
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(GoldColors.CharcoalCard)
                 ) {
@@ -115,18 +130,13 @@ fun AddEntryDialog(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Entry Type selector
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(GoldColors.CharcoalCard)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 EntryType.entries.forEach { type ->
-                    val isSelected = type == selectedType
-                    val chipColor = when (type) {
+                    val isSelected = selectedType == type
+                    val accent = when (type) {
                         EntryType.INCOME -> GoldColors.IncomeEmerald
                         EntryType.EXPENSE -> GoldColors.ExpenseRose
                         EntryType.UDHAAR -> GoldColors.UdhaarAmber
@@ -134,23 +144,24 @@ fun AddEntryDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (isSelected) chipColor.copy(alpha = 0.18f) else Color.Transparent
+                                if (isSelected) accent.copy(alpha = 0.16f)
+                                else GoldColors.CharcoalCard
                             )
                             .border(
-                                width = if (isSelected) 0.9.dp else 0.dp,
-                                color = if (isSelected) chipColor.copy(alpha = 0.65f) else Color.Transparent,
-                                shape = RoundedCornerShape(10.dp)
+                                width = if (isSelected) 1.dp else 0.7.dp,
+                                color = if (isSelected) accent else GoldColors.BorderSubtle,
+                                shape = RoundedCornerShape(14.dp)
                             )
                             .clickable { selectedType = type }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = type.shortLabel,
-                            color = if (isSelected) chipColor else GoldColors.TextSecondary,
-                            fontSize = 13.sp,
+                            color = if (isSelected) accent else GoldColors.TextSecondary,
+                            fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -159,45 +170,28 @@ fun AddEntryDialog(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val fieldColors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = GoldColors.GoldPrimary,
-                unfocusedBorderColor = GoldColors.BorderSubtle,
-                focusedContainerColor = GoldColors.CharcoalCard,
-                unfocusedContainerColor = GoldColors.CharcoalCard,
-                focusedTextColor = GoldColors.TextPrimary,
-                unfocusedTextColor = GoldColors.TextPrimary,
-                focusedLabelColor = GoldColors.GoldBright,
-                unfocusedLabelColor = GoldColors.TextSecondary,
-                cursorColor = GoldColors.GoldPrimary,
-                errorBorderColor = GoldColors.ExpenseRose,
-                errorLabelColor = GoldColors.ExpenseRose
-            )
-
-            // Amount input
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { input ->
-                    if (input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
-                        amountText = input
-                        amountError = null
-                    }
+                    amountText = input
+                    amountError = null
                 },
-                label = { Text("Amount (₹)") },
-                placeholder = { Text("0.00", color = GoldColors.TextTertiary) },
-                singleLine = true,
+                label = { Text("Amount") },
+                placeholder = { Text("0.00") },
+                prefix = { Text("₹ ") },
                 isError = amountError != null,
                 supportingText = amountError?.let { error ->
-                    { Text(text = error, color = GoldColors.ExpenseRose, fontSize = 11.sp) }
+                    { Text(text = error, color = GoldColors.ExpenseRose) }
                 },
+                singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(14.dp),
                 colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Note / Person name input
             OutlinedTextField(
                 value = noteText,
                 onValueChange = { noteText = it },
@@ -206,8 +200,8 @@ fun AddEntryDialog(
                 },
                 placeholder = {
                     Text(
-                        text = if (selectedType == EntryType.UDHAAR) "e.g. Rohan Sharma" else "e.g. Grocery Shopping",
-                        color = GoldColors.TextTertiary
+                        if (selectedType == EntryType.UDHAAR) "e.g. Rohan Sharma"
+                        else "e.g. Dinner or Salary"
                     )
                 },
                 singleLine = true,
@@ -217,14 +211,13 @@ fun AddEntryDialog(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "CATEGORY",
-                color = GoldColors.GoldMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.4.sp
+                text = "Category",
+                color = GoldColors.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -236,34 +229,35 @@ fun AddEntryDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 categories.forEach { category ->
-                    val isSelected = category == selectedCategory
+                    val isSelected = selectedCategory == category
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (isSelected) Color(0x2BD4AF37) else GoldColors.CharcoalCard
+                                if (isSelected) GoldColors.GoldPrimary.copy(alpha = 0.16f)
+                                else GoldColors.CharcoalCard
                             )
                             .border(
-                                width = 0.8.dp,
+                                width = if (isSelected) 1.dp else 0.7.dp,
                                 color = if (isSelected) GoldColors.GoldPrimary else GoldColors.BorderSubtle,
                                 shape = RoundedCornerShape(50)
                             )
                             .clickable { selectedCategory = category }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = LedgerCategories.iconFor(category),
                             contentDescription = category,
                             tint = if (isSelected) GoldColors.GoldBright else GoldColors.TextSecondary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = category,
                             color = if (isSelected) GoldColors.GoldBright else GoldColors.TextSecondary,
                             fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
@@ -275,55 +269,53 @@ fun AddEntryDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldColors.CharcoalCard,
-                        contentColor = GoldColors.TextSecondary
-                    ),
-                    shape = RoundedCornerShape(14.dp),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(GoldColors.CharcoalCard)
                         .border(0.8.dp, GoldColors.BorderSubtle, RoundedCornerShape(14.dp))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "Cancel",
+                        color = GoldColors.TextSecondary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                Spacer(modifier = Modifier.width(2.dp))
-
                 Button(
                     onClick = {
-                        val parsed = amountText.toDoubleOrNull()
-                        if (parsed == null || parsed <= 0.0) {
+                        val cleaned = amountText.trim().replace(",", "")
+                        val parsed = cleaned.toDoubleOrNull()
+                        if (parsed == null || !parsed.isFinite() || parsed <= 0.0) {
                             amountError = "Enter a valid amount greater than 0"
-                            return@Button
-                        }
-                        val title = noteText.trim().ifEmpty { selectedCategory }
-                        onAdd(
-                            LedgerEntry(
-                                type = selectedType,
-                                amount = parsed,
-                                title = title,
-                                category = selectedCategory
+                        } else {
+                            onAdd(
+                                LedgerEntry(
+                                    type = selectedType,
+                                    amount = parsed,
+                                    title = noteText.trim().ifBlank { selectedCategory },
+                                    category = selectedCategory
+                                )
                             )
-                        )
+                        }
                     },
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = GoldColors.GoldPrimary,
                         contentColor = GoldColors.AmoledBlack
                     ),
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .weight(1.3f)
+                        .weight(1.4f)
                         .height(48.dp)
                 ) {
                     Text(
                         text = "Save Entry",
+                        color = Color.Black,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
