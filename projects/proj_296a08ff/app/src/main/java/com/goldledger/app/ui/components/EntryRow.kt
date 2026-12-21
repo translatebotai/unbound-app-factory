@@ -100,7 +100,7 @@ fun SwipeableEntryRow(
             }
         },
         content = {
-            EntryCard(
+            EntryRow(
                 entry = entry,
                 onToggleSettled = onToggleSettled
             )
@@ -109,45 +109,44 @@ fun SwipeableEntryRow(
 }
 
 @Composable
-private fun EntryCard(
+private fun EntryRow(
     entry: LedgerEntry,
     onToggleSettled: () -> Unit
 ) {
-    val accentColor = when (entry.type) {
+    val rowShape = RoundedCornerShape(18.dp)
+    val accent = when (entry.type) {
         EntryType.INCOME -> GoldColors.IncomeEmerald
         EntryType.EXPENSE -> GoldColors.ExpenseRose
-        EntryType.UDHAAR -> if (entry.isSettled) GoldColors.TextTertiary else GoldColors.UdhaarAmber
+        EntryType.UDHAAR -> if (entry.isSettled) GoldColors.TextSecondary else GoldColors.UdhaarAmber
     }
-
-    val amountText = when (entry.type) {
+    val formattedAmount = when (entry.type) {
         EntryType.INCOME -> LedgerFormat.currency(entry.amount, showSign = true)
-        EntryType.EXPENSE -> LedgerFormat.currency(-entry.amount)
-        EntryType.UDHAAR -> LedgerFormat.currency(entry.amount)
+        EntryType.EXPENSE -> LedgerFormat.currency(-entry.amount, showSign = false)
+        EntryType.UDHAAR -> LedgerFormat.currency(entry.amount, showSign = false)
     }
-
-    val rowShape = RoundedCornerShape(18.dp)
+    val displayTitle = entry.title.ifBlank { entry.category }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(rowShape)
             .background(GoldColors.CharcoalCard)
-            .border(0.8.dp, GoldColors.BorderSubtle, rowShape)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .border(0.75.dp, GoldColors.BorderSubtle, rowShape)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(accentColor.copy(alpha = 0.14f))
-                .border(0.7.dp, accentColor.copy(alpha = 0.35f), CircleShape),
+                .background(accent.copy(alpha = 0.12f))
+                .border(0.7.dp, accent.copy(alpha = 0.3f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = LedgerCategories.iconFor(entry.category),
                 contentDescription = entry.category,
-                tint = accentColor,
+                tint = accent,
                 modifier = Modifier.size(21.dp)
             )
         }
@@ -156,13 +155,21 @@ private fun EntryCard(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = entry.title.ifBlank { entry.category },
-                color = if (entry.isSettled) GoldColors.TextSecondary else GoldColors.TextPrimary,
+                text = displayTitle,
+                color = if (entry.type == EntryType.UDHAAR && entry.isSettled) {
+                    GoldColors.TextSecondary
+                } else {
+                    GoldColors.TextPrimary
+                },
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
+                textDecoration = if (entry.type == EntryType.UDHAAR && entry.isSettled) {
+                    TextDecoration.LineThrough
+                } else {
+                    TextDecoration.None
+                },
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = if (entry.isSettled) TextDecoration.LineThrough else TextDecoration.None
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(3.dp))
@@ -172,24 +179,41 @@ private fun EntryCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = entry.category,
-                    color = accentColor.copy(alpha = 0.9f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-                Text(
-                    text = "•",
-                    color = GoldColors.TextTertiary,
-                    fontSize = 11.sp
-                )
-                Text(
-                    text = LedgerFormat.dateTime(entry.timestampMillis),
+                    text = "${entry.category} • ${LedgerFormat.dateTime(entry.timestampMillis)}",
                     color = GoldColors.TextTertiary,
                     fontSize = 11.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+            }
+
+            if (entry.type == EntryType.UDHAAR) {
+                Spacer(modifier = Modifier.height(6.dp))
+                val chipColor = if (entry.isSettled) GoldColors.IncomeEmerald else GoldColors.UdhaarAmber
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(chipColor.copy(alpha = 0.12f))
+                        .border(0.6.dp, chipColor.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .clickable(onClick = onToggleSettled)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = if (entry.isSettled) "Settled" else "Mark settled",
+                        tint = chipColor,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = if (entry.isSettled) "Settled" else "Pending • Tap to settle",
+                        color = chipColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 
@@ -197,55 +221,24 @@ private fun EntryCard(
 
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = amountText,
-                color = accentColor,
+                text = formattedAmount,
+                color = accent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                textDecoration = if (entry.isSettled) TextDecoration.LineThrough else TextDecoration.None
+                textDecoration = if (entry.type == EntryType.UDHAAR && entry.isSettled) {
+                    TextDecoration.LineThrough
+                } else {
+                    TextDecoration.None
+                },
+                maxLines = 1
             )
-
-            if (entry.type == EntryType.UDHAAR) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (entry.isSettled) {
-                                GoldColors.IncomeEmerald.copy(alpha = 0.14f)
-                            } else {
-                                GoldColors.UdhaarAmber.copy(alpha = 0.14f)
-                            }
-                        )
-                        .border(
-                            width = 0.6.dp,
-                            color = if (entry.isSettled) {
-                                GoldColors.IncomeEmerald.copy(alpha = 0.5f)
-                            } else {
-                                GoldColors.UdhaarAmber.copy(alpha = 0.5f)
-                            },
-                            shape = RoundedCornerShape(50)
-                        )
-                        .clickable { onToggleSettled() }
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    if (entry.isSettled) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "Settled",
-                            tint = GoldColors.IncomeEmerald,
-                            modifier = Modifier.size(11.dp)
-                        )
-                    }
-                    Text(
-                        text = if (entry.isSettled) "Settled" else "Mark Paid",
-                        color = if (entry.isSettled) GoldColors.IncomeEmerald else GoldColors.UdhaarAmber,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = entry.type.shortLabel,
+                color = GoldColors.TextTertiary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
