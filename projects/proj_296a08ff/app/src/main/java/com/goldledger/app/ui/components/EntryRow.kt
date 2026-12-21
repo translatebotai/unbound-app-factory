@@ -100,7 +100,7 @@ fun SwipeableEntryRow(
             }
         },
         content = {
-            EntryRow(
+            EntryRowContent(
                 entry = entry,
                 onToggleSettled = onToggleSettled
             )
@@ -109,136 +109,154 @@ fun SwipeableEntryRow(
 }
 
 @Composable
-private fun EntryRow(
+fun EntryRowContent(
     entry: LedgerEntry,
-    onToggleSettled: () -> Unit
+    onToggleSettled: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val rowShape = RoundedCornerShape(18.dp)
-    val accent = when (entry.type) {
-        EntryType.INCOME -> GoldColors.IncomeEmerald
-        EntryType.EXPENSE -> GoldColors.ExpenseRose
-        EntryType.UDHAAR -> if (entry.isSettled) GoldColors.TextSecondary else GoldColors.UdhaarAmber
-    }
-    val formattedAmount = when (entry.type) {
-        EntryType.INCOME -> LedgerFormat.currency(entry.amount, showSign = true)
-        EntryType.EXPENSE -> LedgerFormat.currency(-entry.amount, showSign = false)
-        EntryType.UDHAAR -> LedgerFormat.currency(entry.amount, showSign = false)
-    }
-    val displayTitle = entry.title.ifBlank { entry.category }
+    val icon = LedgerCategories.iconFor(entry.category)
 
-    Row(
-        modifier = Modifier
+    val (accentColor, amountString) = when (entry.type) {
+        EntryType.INCOME -> GoldColors.IncomeEmerald to LedgerFormat.currency(entry.amount, true)
+        EntryType.EXPENSE -> GoldColors.ExpenseRose to "-${LedgerFormat.currency(entry.amount)}"
+        EntryType.UDHAAR -> if (entry.isSettled) GoldColors.TextSecondary else GoldColors.UdhaarAmber to LedgerFormat.currency(entry.amount)
+    }
+
+    Box(
+        modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
             .background(GoldColors.CharcoalCard)
-            .border(0.75.dp, GoldColors.BorderSubtle, rowShape)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .border(0.8.dp, GoldColors.BorderSubtle, rowShape)
+            .padding(14.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.12f))
-                .border(0.7.dp, accent.copy(alpha = 0.3f), CircleShape),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = LedgerCategories.iconFor(entry.category),
-                contentDescription = entry.category,
-                tint = accent,
-                modifier = Modifier.size(21.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = displayTitle,
-                color = if (entry.type == EntryType.UDHAAR && entry.isSettled) {
-                    GoldColors.TextSecondary
-                } else {
-                    GoldColors.TextPrimary
-                },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                textDecoration = if (entry.type == EntryType.UDHAAR && entry.isSettled) {
-                    TextDecoration.LineThrough
-                } else {
-                    TextDecoration.None
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(3.dp))
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    text = "${entry.category} • ${LedgerFormat.dateTime(entry.timestampMillis)}",
-                    color = GoldColors.TextTertiary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-            }
-
-            if (entry.type == EntryType.UDHAAR) {
-                Spacer(modifier = Modifier.height(6.dp))
-                val chipColor = if (entry.isSettled) GoldColors.IncomeEmerald else GoldColors.UdhaarAmber
-                Row(
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(chipColor.copy(alpha = 0.12f))
-                        .border(0.6.dp, chipColor.copy(alpha = 0.35f), RoundedCornerShape(50))
-                        .clickable(onClick = onToggleSettled)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.12f))
+                        .border(0.7.dp, accentColor.copy(alpha = 0.3f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = if (entry.isSettled) "Settled" else "Mark settled",
-                        tint = chipColor,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = if (entry.isSettled) "Settled" else "Pending • Tap to settle",
-                        color = chipColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = entry.title.ifBlank { entry.category },
+                            color = if (entry.isSettled) GoldColors.TextSecondary else GoldColors.TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textDecoration = if (entry.isSettled) TextDecoration.LineThrough else null,
+                            modifier = Modifier.weight(1f, false)
+                        )
+                        if (entry.type == EntryType.UDHAAR) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(if (entry.isSettled) GoldColors.BorderSubtle else GoldColors.UdhaarAmber.copy(alpha = 0.15f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (entry.isSettled) "Settled" else "Udhaar",
+                                    color = if (entry.isSettled) GoldColors.TextSecondary else GoldColors.UdhaarAmber,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = entry.category,
+                            color = GoldColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "•",
+                            color = GoldColors.TextTertiary,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = LedgerFormat.dateTime(entry.timestampMillis),
+                            color = GoldColors.TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = formattedAmount,
-                color = accent,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                textDecoration = if (entry.type == EntryType.UDHAAR && entry.isSettled) {
-                    TextDecoration.LineThrough
-                } else {
-                    TextDecoration.None
-                },
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = entry.type.shortLabel,
-                color = GoldColors.TextTertiary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = amountString,
+                    color = if (entry.isSettled) GoldColors.TextSecondary else accentColor,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = if (entry.isSettled) TextDecoration.LineThrough else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (entry.type == EntryType.UDHAAR) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onToggleSettled() }
+                            .background(GoldColors.Obsidian)
+                            .border(0.6.dp, GoldColors.BorderGold, RoundedCornerShape(50))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = if (entry.isSettled) GoldColors.TextSecondary else GoldColors.GoldBright,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (entry.isSettled) "Mark Unpaid" else "Mark Settled",
+                            color = if (entry.isSettled) GoldColors.TextSecondary else GoldColors.GoldBright,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     }
 }
