@@ -22,7 +22,8 @@ class LedgerRepository(context: Context) {
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
-                    val id = obj.optString("id").ifBlank { continue }
+                    val id = obj.optString("id")
+                    if (id.isBlank()) continue
                     val type = EntryType.fromName(obj.optString("type"))
                     val amount = obj.optDouble("amount", 0.0)
                     if (amount <= 0.0) continue
