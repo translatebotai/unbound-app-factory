@@ -67,6 +67,7 @@ fun SwipeableEntryRow(
 
     SwipeToDismissBox(
         state = dismissState,
+        modifier = modifier,
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = true,
         backgroundContent = {
@@ -103,8 +104,7 @@ fun SwipeableEntryRow(
                 entry = entry,
                 onToggleSettled = onToggleSettled
             )
-        },
-        modifier = modifier
+        }
     )
 }
 
@@ -113,17 +113,16 @@ private fun EntryCard(
     entry: LedgerEntry,
     onToggleSettled: () -> Unit
 ) {
-    val accent = when {
-        entry.type == EntryType.INCOME -> GoldColors.IncomeEmerald
-        entry.type == EntryType.EXPENSE -> GoldColors.ExpenseRose
-        entry.isSettled -> GoldColors.IncomeEmerald
-        else -> GoldColors.UdhaarAmber
+    val accentColor = when (entry.type) {
+        EntryType.INCOME -> GoldColors.IncomeEmerald
+        EntryType.EXPENSE -> GoldColors.ExpenseRose
+        EntryType.UDHAAR -> if (entry.isSettled) GoldColors.TextTertiary else GoldColors.UdhaarAmber
     }
 
-    val amountPrefix = when (entry.type) {
-        EntryType.INCOME -> "+"
-        EntryType.EXPENSE -> "-"
-        EntryType.UDHAAR -> if (entry.isSettled) "✓ " else "-"
+    val amountText = when (entry.type) {
+        EntryType.INCOME -> LedgerFormat.currency(entry.amount, showSign = true)
+        EntryType.EXPENSE -> LedgerFormat.currency(-entry.amount)
+        EntryType.UDHAAR -> LedgerFormat.currency(entry.amount)
     }
 
     val rowShape = RoundedCornerShape(18.dp)
@@ -133,38 +132,28 @@ private fun EntryCard(
             .fillMaxWidth()
             .clip(rowShape)
             .background(GoldColors.CharcoalCard)
-            .border(
-                width = 0.8.dp,
-                color = if (entry.type == EntryType.UDHAAR && !entry.isSettled) {
-                    GoldColors.UdhaarAmber.copy(alpha = 0.35f)
-                } else {
-                    GoldColors.BorderSubtle
-                },
-                shape = rowShape
-            )
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .border(0.8.dp, GoldColors.BorderSubtle, rowShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Category emblem
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(accent.copy(alpha = 0.12f))
-                .border(0.7.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
+                .clip(CircleShape)
+                .background(accentColor.copy(alpha = 0.14f))
+                .border(0.7.dp, accentColor.copy(alpha = 0.35f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = LedgerCategories.iconFor(entry.category),
                 contentDescription = entry.category,
-                tint = accent,
-                modifier = Modifier.size(20.dp)
+                tint = accentColor,
+                modifier = Modifier.size(21.dp)
             )
         }
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // Main title + metadata
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = entry.title.ifBlank { entry.category },
@@ -175,29 +164,29 @@ private fun EntryCard(
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (entry.isSettled) TextDecoration.LineThrough else TextDecoration.None
             )
-            Spacer(modifier = Modifier.height(4.dp))
+
+            Spacer(modifier = Modifier.height(3.dp))
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF211C11))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = if (entry.type == EntryType.UDHAAR) "Udhaar • ${entry.category}" else entry.category,
-                        color = GoldColors.GoldBright,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = entry.category,
+                    color = accentColor.copy(alpha = 0.9f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+                Text(
+                    text = "•",
+                    color = GoldColors.TextTertiary,
+                    fontSize = 11.sp
+                )
                 Text(
                     text = LedgerFormat.dateTime(entry.timestampMillis),
                     color = GoldColors.TextTertiary,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -206,30 +195,35 @@ private fun EntryCard(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        // Amount + optional settle pill for Udhaar
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = "$amountPrefix${LedgerFormat.currency(entry.amount)}",
-                color = accent,
+                text = amountText,
+                color = accentColor,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                textDecoration = if (entry.isSettled) TextDecoration.LineThrough else TextDecoration.None
             )
 
             if (entry.type == EntryType.UDHAAR) {
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(50))
                         .background(
-                            if (entry.isSettled) GoldColors.IncomeEmerald.copy(alpha = 0.14f)
-                            else Color(0x28D4AF37)
+                            if (entry.isSettled) {
+                                GoldColors.IncomeEmerald.copy(alpha = 0.14f)
+                            } else {
+                                GoldColors.UdhaarAmber.copy(alpha = 0.14f)
+                            }
                         )
                         .border(
-                            0.6.dp,
-                            if (entry.isSettled) GoldColors.IncomeEmerald.copy(alpha = 0.45f)
-                            else GoldColors.BorderGold,
-                            CircleShape
+                            width = 0.6.dp,
+                            color = if (entry.isSettled) {
+                                GoldColors.IncomeEmerald.copy(alpha = 0.5f)
+                            } else {
+                                GoldColors.UdhaarAmber.copy(alpha = 0.5f)
+                            },
+                            shape = RoundedCornerShape(50)
                         )
                         .clickable { onToggleSettled() }
                         .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -246,7 +240,7 @@ private fun EntryCard(
                     }
                     Text(
                         text = if (entry.isSettled) "Settled" else "Mark Paid",
-                        color = if (entry.isSettled) GoldColors.IncomeEmerald else GoldColors.GoldBright,
+                        color = if (entry.isSettled) GoldColors.IncomeEmerald else GoldColors.UdhaarAmber,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold
                     )
