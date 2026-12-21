@@ -94,11 +94,16 @@ fun BalanceCard(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = if (pendingUdhaar > 0) "Net incl. Udhaar: ${LedgerFormat.currency(totalBalance + pendingUdhaar)}" else "All Clear",
+                        text = if (pendingUdhaar > 0) {
+                            "Net incl. Udhaar: ${LedgerFormat.currency(totalBalance + pendingUdhaar)}"
+                        } else {
+                            "All Clear"
+                        },
                         color = GoldColors.GoldBright,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -108,9 +113,7 @@ fun BalanceCard(
             Text(
                 text = LedgerFormat.currency(totalBalance),
                 style = TextStyle(
-                    brush = if (totalBalance >= 0) GoldColors.MetallicGoldBrush else Brush.linearGradient(
-                        listOf(GoldColors.ExpenseRose, Color(0xFFBC4749))
-                    ),
+                    brush = GoldColors.MetallicGoldBrush,
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp
@@ -122,8 +125,8 @@ fun BalanceCard(
             Spacer(modifier = Modifier.height(18.dp))
 
             HorizontalDivider(
-                thickness = 0.8.dp,
-                color = Color(0x22D4AF37)
+                thickness = 0.7.dp,
+                color = GoldColors.BorderSubtle
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -132,27 +135,27 @@ fun BalanceCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                SummaryStat(
+                BalanceMetricItem(
                     label = "Income",
-                    value = LedgerFormat.currency(totalIncome),
+                    amount = totalIncome,
+                    accentColor = GoldColors.IncomeEmerald,
                     icon = Icons.Rounded.ArrowDownward,
-                    accent = GoldColors.IncomeEmerald,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                SummaryStat(
+                BalanceMetricItem(
                     label = "Expense",
-                    value = LedgerFormat.currency(totalExpense),
+                    amount = totalExpense,
+                    accentColor = GoldColors.ExpenseRose,
                     icon = Icons.Rounded.ArrowUpward,
-                    accent = GoldColors.ExpenseRose,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                SummaryStat(
-                    label = "Udhaar Out",
-                    value = LedgerFormat.currency(pendingUdhaar),
+                BalanceMetricItem(
+                    label = "Udhaar",
+                    amount = pendingUdhaar,
+                    accentColor = GoldColors.UdhaarAmber,
                     icon = Icons.Rounded.Person,
-                    accent = GoldColors.UdhaarAmber,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -161,53 +164,48 @@ fun BalanceCard(
 }
 
 @Composable
-private fun SummaryStat(
+private fun BalanceMetricItem(
     label: String,
-    value: String,
+    amount: Double,
+    accentColor: Color,
     icon: ImageVector,
-    accent: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x66000000))
-            .border(0.6.dp, Color(0x1FD4AF37), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp)
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = accent,
-                    modifier = Modifier.size(11.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(5.dp))
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(accentColor.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = accentColor,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(7.dp))
+        Column {
             Text(
                 text = label,
                 color = GoldColors.TextSecondary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+            Text(
+                text = LedgerFormat.currency(amount),
+                color = GoldColors.TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = value,
-            color = GoldColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
