@@ -1,0 +1,824 @@
+[gd_scene load_steps=38 format=3 uid="uid://dtemple43runner1"]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/player.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/enemy_ai.gd" id="3_enemy"]
+[ext_resource type="Script" path="res://scripts/coin.gd" id="4_coin"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="5_hud"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_1"]
+sky_top_color = Color(0.24, 0.46, 0.78, 1)
+sky_horizon_color = Color(0.95, 0.74, 0.48, 1)
+ground_bottom_color = Color(0.32, 0.23, 0.16, 1)
+ground_horizon_color = Color(0.82, 0.62, 0.39, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMat_1")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.9, 0.73, 0.52, 1)
+fog_density = 0.008
+
+[sub_resource type="NavigationMesh" id="NavMesh_1"]
+agent_radius = 0.75
+agent_height = 1.4
+agent_max_climb = 0.35
+cell_size = 0.35
+cell_height = 0.25
+
+[sub_resource type="StandardMaterial3D" id="Mat_StoneFloor"]
+albedo_color = Color(0.76, 0.66, 0.5, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="Mat_StoneTrim"]
+albedo_color = Color(0.56, 0.47, 0.35, 1)
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Mat_StoneWall"]
+albedo_color = Color(0.64, 0.54, 0.4, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(1, 0.82, 0.18, 1)
+metallic = 0.92
+roughness = 0.18
+emission_enabled = true
+emission = Color(0.95, 0.68, 0.08, 1)
+emission_energy_multiplier = 0.55
+
+[sub_resource type="StandardMaterial3D" id="Mat_RedEnemy"]
+albedo_color = Color(0.92, 0.16, 0.14, 1)
+roughness = 0.38
+emission_enabled = true
+emission = Color(0.78, 0.08, 0.06, 1)
+emission_energy_multiplier = 0.4
+
+[sub_resource type="StandardMaterial3D" id="Mat_EnemyEye"]
+albedo_color = Color(1, 0.92, 0.3, 1)
+emission_enabled = true
+emission = Color(1, 0.82, 0.15, 1)
+emission_energy_multiplier = 1.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_PlayerTunic"]
+albedo_color = Color(0.14, 0.54, 0.68, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Mat_PlayerSkin"]
+albedo_color = Color(0.88, 0.68, 0.5, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="Mat_PlayerHat"]
+albedo_color = Color(0.42, 0.25, 0.13, 1)
+roughness = 0.8
+
+[sub_resource type="BoxShape3D" id="Shape_Floor"]
+size = Vector3(32, 2, 32)
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+size = Vector3(32, 2, 32)
+
+[sub_resource type="BoxShape3D" id="Shape_WallNS"]
+size = Vector3(32, 3.8, 1.6)
+
+[sub_resource type="BoxMesh" id="Mesh_WallNS"]
+size = Vector3(32, 3.8, 1.6)
+
+[sub_resource type="BoxShape3D" id="Shape_WallEW"]
+size = Vector3(1.6, 3.8, 28.8)
+
+[sub_resource type="BoxMesh" id="Mesh_WallEW"]
+size = Vector3(1.6, 3.8, 28.8)
+
+[sub_resource type="BoxShape3D" id="Shape_Pillar"]
+size = Vector3(2.2, 6.2, 2.2)
+
+[sub_resource type="BoxMesh" id="Mesh_Pillar"]
+size = Vector3(2.2, 6.2, 2.2)
+
+[sub_resource type="BoxShape3D" id="Shape_Plinth"]
+size = Vector3(3.4, 0.85, 3.4)
+
+[sub_resource type="BoxMesh" id="Mesh_Plinth"]
+size = Vector3(3.4, 0.85, 3.4)
+
+[sub_resource type="BoxMesh" id="Mesh_ArchTop"]
+size = Vector3(9.4, 1.6, 2.0)
+
+[sub_resource type="BoxMesh" id="Mesh_FloorInlay"]
+size = Vector3(10, 0.04, 10)
+
+[sub_resource type="CapsuleShape3D" id="Shape_Player"]
+radius = 0.42
+height = 1.8
+
+[sub_resource type="CapsuleMesh" id="Mesh_PlayerBody"]
+radius = 0.36
+height = 1.1
+
+[sub_resource type="SphereMesh" id="Mesh_PlayerHead"]
+radius = 0.28
+height = 0.56
+
+[sub_resource type="CylinderMesh" id="Mesh_PlayerHatBrim"]
+top_radius = 0.48
+bottom_radius = 0.48
+height = 0.08
+
+[sub_resource type="BoxMesh" id="Mesh_PlayerPack"]
+size = Vector3(0.42, 0.5, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_Enemy"]
+size = Vector3(1.25, 1.25, 1.25)
+
+[sub_resource type="BoxMesh" id="Mesh_Enemy"]
+size = Vector3(1.25, 1.25, 1.25)
+
+[sub_resource type="BoxShape3D" id="Shape_EnemyHit"]
+size = Vector3(1.42, 1.4, 1.42)
+
+[sub_resource type="BoxMesh" id="Mesh_EnemyEye"]
+size = Vector3(0.24, 0.16, 0.08)
+
+[sub_resource type="CylinderMesh" id="Mesh_Coin"]
+top_radius = 0.48
+bottom_radius = 0.48
+height = 0.14
+radial_segments = 20
+
+[sub_resource type="SphereShape3D" id="Shape_Coin"]
+radius = 0.72
+
+[sub_resource type="StyleBoxFlat" id="Style_HudPill"]
+bg_color = Color(0.08, 0.07, 0.06, 0.78)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.95, 0.76, 0.28, 0.85)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="Style_JoystickBase"]
+bg_color = Color(0.1, 0.1, 0.12, 0.45)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.9, 0.65, 0.68)
+corner_radius_top_left = 90
+corner_radius_top_right = 90
+corner_radius_bottom_right = 90
+corner_radius_bottom_left = 90
+
+[sub_resource type="StyleBoxFlat" id="Style_JoystickKnob"]
+bg_color = Color(0.98, 0.82, 0.34, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.9)
+corner_radius_top_left = 40
+corner_radius_top_right = 40
+corner_radius_bottom_right = 40
+corner_radius_bottom_left = 40
+
+[sub_resource type="StyleBoxFlat" id="Style_JumpBtn"]
+bg_color = Color(0.88, 0.46, 0.12, 0.86)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 0.88, 0.48, 0.95)
+corner_radius_top_left = 68
+corner_radius_top_right = 68
+corner_radius_bottom_right = 68
+corner_radius_bottom_left = 68
+
+[sub_resource type="StyleBoxFlat" id="Style_RestartBtn"]
+bg_color = Color(0.68, 0.2, 0.16, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.82, 0.45, 0.9)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="Style_EndCard"]
+bg_color = Color(0.11, 0.09, 0.07, 0.94)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.95, 0.76, 0.28, 1)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 14, 22, 16)
+light_color = Color(1, 0.94, 0.82, 1)
+light_energy = 1.25
+shadow_enabled = true
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavMesh_1")
+
+[node name="StoneArena" type="Node3D" parent="NavigationRegion3D"]
+
+[node name="Floor" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/Floor"]
+shape = SubResource("Shape_Floor")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/Floor"]
+material_override = SubResource("Mat_StoneFloor")
+mesh = SubResource("Mesh_Floor")
+
+[node name="CenterMosaic" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_FloorInlay")
+
+[node name="NorthWall" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, -15.2)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/NorthWall"]
+shape = SubResource("Shape_WallNS")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/NorthWall"]
+material_override = SubResource("Mat_StoneWall")
+mesh = SubResource("Mesh_WallNS")
+
+[node name="SouthWall" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 15.2)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/SouthWall"]
+shape = SubResource("Shape_WallNS")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/SouthWall"]
+material_override = SubResource("Mat_StoneWall")
+mesh = SubResource("Mesh_WallNS")
+
+[node name="WestWall" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.2, 1.9, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/WestWall"]
+shape = SubResource("Shape_WallEW")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/WestWall"]
+material_override = SubResource("Mat_StoneWall")
+mesh = SubResource("Mesh_WallEW")
+
+[node name="EastWall" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.2, 1.9, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/EastWall"]
+shape = SubResource("Shape_WallEW")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/EastWall"]
+material_override = SubResource("Mat_StoneWall")
+mesh = SubResource("Mesh_WallEW")
+
+[node name="PlinthLeft" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0.425, 0.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/PlinthLeft"]
+shape = SubResource("Shape_Plinth")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/PlinthLeft"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Plinth")
+
+[node name="PlinthRight" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0.425, 0.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/PlinthRight"]
+shape = SubResource("Shape_Plinth")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/PlinthRight"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Plinth")
+
+[node name="CornerNW" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 3.1, -14.8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/CornerNW"]
+shape = SubResource("Shape_Pillar")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/CornerNW"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Pillar")
+
+[node name="CornerNE" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.8, 3.1, -14.8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/CornerNE"]
+shape = SubResource("Shape_Pillar")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/CornerNE"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Pillar")
+
+[node name="CornerSW" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 3.1, 14.8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/CornerSW"]
+shape = SubResource("Shape_Pillar")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/CornerSW"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Pillar")
+
+[node name="CornerSE" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.8, 3.1, 14.8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/CornerSE"]
+shape = SubResource("Shape_Pillar")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/CornerSE"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Pillar")
+
+[node name="ArchPillarL" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.6, 3.1, -14.2)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/ArchPillarL"]
+shape = SubResource("Shape_Pillar")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/ArchPillarL"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Pillar")
+
+[node name="ArchPillarR" type="StaticBody3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.6, 3.1, -14.2)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneArena/ArchPillarR"]
+shape = SubResource("Shape_Pillar")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena/ArchPillarR"]
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_Pillar")
+
+[node name="ArchBeam" type="MeshInstance3D" parent="NavigationRegion3D/StoneArena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.8, -14.2)
+material_override = SubResource("Mat_StoneTrim")
+mesh = SubResource("Mesh_ArchTop")
+
+[node name="Player" type="CharacterBody3D" parent="." groups=["player"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 10.2)
+script = ExtResource("2_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_Player")
+
+[node name="Visual" type="Node3D" parent="Player"]
+
+[node name="Body" type="MeshInstance3D" parent="Player/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
+material_override = SubResource("Mat_PlayerTunic")
+mesh = SubResource("Mesh_PlayerBody")
+
+[node name="Head" type="MeshInstance3D" parent="Player/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.48, 0)
+material_override = SubResource("Mat_PlayerSkin")
+mesh = SubResource("Mesh_PlayerHead")
+
+[node name="HatBrim" type="MeshInstance3D" parent="Player/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.66, 0)
+material_override = SubResource("Mat_PlayerHat")
+mesh = SubResource("Mesh_PlayerHatBrim")
+
+[node name="Backpack" type="MeshInstance3D" parent="Player/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, -0.34)
+material_override = SubResource("Mat_PlayerHat")
+mesh = SubResource("Mesh_PlayerPack")
+
+[node name="CameraPivot" type="Node3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 0.898794, 0.438371, 0, -0.438371, 0.898794, 0, 2.2, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="Player/CameraPivot"]
+spring_length = 8.4
+margin = 0.35
+
+[node name="Camera3D" type="Camera3D" parent="Player/CameraPivot/SpringArm3D"]
+current = true
+fov = 62.0
+
+[node name="Enemies" type="Node3D" parent="."]
+
+[node name="EnemyNorth" type="CharacterBody3D" parent="Enemies"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 0.02, -7.8)
+script = ExtResource("3_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemies/EnemyNorth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.625, 0)
+shape = SubResource("Shape_Enemy")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="Enemies/EnemyNorth"]
+radius = 0.72
+height = 1.3
+
+[node name="Visual" type="Node3D" parent="Enemies/EnemyNorth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.625, 0)
+
+[node name="Body" type="MeshInstance3D" parent="Enemies/EnemyNorth/Visual"]
+material_override = SubResource("Mat_RedEnemy")
+mesh = SubResource("Mesh_Enemy")
+
+[node name="EyeL" type="MeshInstance3D" parent="Enemies/EnemyNorth/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.26, 0.16, 0.63)
+material_override = SubResource("Mat_EnemyEye")
+mesh = SubResource("Mesh_EnemyEye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Enemies/EnemyNorth/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.26, 0.16, 0.63)
+material_override = SubResource("Mat_EnemyEye")
+mesh = SubResource("Mesh_EnemyEye")
+
+[node name="Hitbox" type="Area3D" parent="Enemies/EnemyNorth"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemies/EnemyNorth/Hitbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+shape = SubResource("Shape_EnemyHit")
+
+[node name="EnemySouth" type="CharacterBody3D" parent="Enemies"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.8, 0.02, 5.2)
+script = ExtResource("3_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemies/EnemySouth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.625, 0)
+shape = SubResource("Shape_Enemy")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="Enemies/EnemySouth"]
+radius = 0.72
+height = 1.3
+
+[node name="Visual" type="Node3D" parent="Enemies/EnemySouth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.625, 0)
+
+[node name="Body" type="MeshInstance3D" parent="Enemies/EnemySouth/Visual"]
+material_override = SubResource("Mat_RedEnemy")
+mesh = SubResource("Mesh_Enemy")
+
+[node name="EyeL" type="MeshInstance3D" parent="Enemies/EnemySouth/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.26, 0.16, 0.63)
+material_override = SubResource("Mat_EnemyEye")
+mesh = SubResource("Mesh_EnemyEye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Enemies/EnemySouth/Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.26, 0.16, 0.63)
+material_override = SubResource("Mat_EnemyEye")
+mesh = SubResource("Mesh_EnemyEye")
+
+[node name="Hitbox" type="Area3D" parent="Enemies/EnemySouth"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemies/EnemySouth/Hitbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+shape = SubResource("Shape_EnemyHit")
+
+[node name="Coins" type="Node3D" parent="."]
+
+[node name="Coin1" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 6.2)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin1"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin1"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin2" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 2.05, 0.5)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin2"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin2"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin3" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 2.05, 0.5)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin3"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin3"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin4" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0.5)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin4"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin4"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin5" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.8, 1.2, 7.6)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin5"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin5"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin6" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.8, 1.2, 7.6)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin6"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin6"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin7" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 1.2, -9.8)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin7"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin7"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin8" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 1.2, -9.8)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin8"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin8"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin9" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 1.2, -5.8)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin9"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin9"]
+shape = SubResource("Shape_Coin")
+
+[node name="Coin10" type="Area3D" parent="Coins"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -10.8)
+script = ExtResource("4_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Coins/Coin10"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+material_override = SubResource("Mat_Gold")
+mesh = SubResource("Mesh_Coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Coins/Coin10"]
+shape = SubResource("Shape_Coin")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5_hud")
+
+[node name="DamageFlash" type="ColorRect" parent="HUD"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.95, 0.14, 0.1, 1)
+
+[node name="TopBar" type="HBoxContainer" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 20.0
+offset_top = 16.0
+offset_right = -20.0
+offset_bottom = 72.0
+grow_horizontal = 2
+theme_override_constants/separation = 14
+
+[node name="ScorePanel" type="PanelContainer" parent="HUD/TopBar"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("Style_HudPill")
+
+[node name="HBox" type="HBoxContainer" parent="HUD/TopBar/ScorePanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CoinDot" type="Label" parent="HUD/TopBar/ScorePanel/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.2, 1)
+theme_override_font_sizes/font_size = 24
+text = "●"
+
+[node name="ScoreLabel" type="Label" parent="HUD/TopBar/ScorePanel/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.86, 1)
+theme_override_font_sizes/font_size = 22
+text = "Coins: 0 / 10"
+
+[node name="LivesPanel" type="PanelContainer" parent="HUD/TopBar"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("Style_HudPill")
+
+[node name="LivesLabel" type="Label" parent="HUD/TopBar/LivesPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.34, 0.3, 1)
+theme_override_font_sizes/font_size = 22
+text = "♥ ♥ ♥"
+
+[node name="Spacer" type="Control" parent="HUD/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RestartButton" type="Button" parent="HUD/TopBar"]
+custom_minimum_size = Vector2(138, 48)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.88, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("Style_RestartBtn")
+theme_override_styles/hover = SubResource("Style_RestartBtn")
+theme_override_styles/pressed = SubResource("Style_RestartBtn")
+text = "↻ Restart"
+
+[node name="SubtitlePanel" type="PanelContainer" parent="HUD"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -330.0
+offset_top = -82.0
+offset_right = 330.0
+offset_bottom = -28.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_HudPill")
+
+[node name="SubtitleLabel" type="Label" parent="HUD/SubtitlePanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.8, 1)
+theme_override_font_sizes/font_size = 18
+text = "Collect all 10 sacred golden coins!"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="BottomControls" type="Control" parent="HUD"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -240.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="JoystickBase" type="Panel" parent="HUD/BottomControls"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_top = -208.0
+offset_right = 212.0
+offset_bottom = -40.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_JoystickBase")
+
+[node name="Knob" type="Panel" parent="HUD/BottomControls/JoystickBase"]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 48.0
+offset_right = 120.0
+offset_bottom = 120.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_JoystickKnob")
+
+[node name="JumpButton" type="Button" parent="HUD/BottomControls"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -182.0
+offset_top = -188.0
+offset_right = -46.0
+offset_bottom = -52.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.98, 0.9, 1)
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("Style_JumpBtn")
+theme_override_styles/hover = SubResource("Style_JumpBtn")
+theme_override_styles/pressed = SubResource("Style_JumpBtn")
+text = "JUMP"
+
+[node name="EndOverlay" type="ColorRect" parent="HUD"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.04, 0.03, 0.65)
+
+[node name="Center" type="CenterContainer" parent="HUD/EndOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="HUD/EndOverlay/Center"]
+custom_minimum_size = Vector2(460, 220)
+layout_mode = 2
+theme_override_styles/panel = SubResource("Style_EndCard")
+
+[node name="VBox" type="VBoxContainer" parent="HUD/EndOverlay/Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="HUD/EndOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 34
+text = "TEMPLE CLEARED!"
+horizontal_alignment = 1
+
+[node name="SummaryLabel" type="Label" parent="HUD/EndOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 20
+text = "Awesome run!"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="PlayAgainButton" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(200, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(1, 0.98, 0.92, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("Style_JumpBtn")
+theme_override_styles/hover = SubResource("Style_JumpBtn")
+theme_override_styles/pressed = SubResource("Style_JumpBtn")
+text = "PLAY AGAIN"
