@@ -1,63 +1,335 @@
-name: Build Godot APK & Assets
-
+name: Unbound Godot 4 Game & Cartoon Factory
 on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      project_dir:
+        description: 'Godot project directory'
+        required: false
+        default: '.'
+      build_mode:
+        description: 'game or video'
+        required: false
+        default: 'game'
+      app_name:
+        description: 'Project display name'
+        required: false
+        default: 'UnboundGodot'
+      duration_frames:
+        description: 'Movie render frame count'
+        required: false
+        default: '360'
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'project.godot'
+      - 'scenes/**'
+      - 'scripts/**'
+      - '.unbound_target_godot'
 
 jobs:
-  build-android:
-    runs-on: ubuntu-24.04
+  build-godot:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout Repository
+      - name: Checkout Factory Repo
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install Edge-TTS and Dependencies
+      - name: Resolve Godot Target Directory & Mode
+        env:
+          INPUT_DIR: ${{ github.event.inputs.project_dir }}
+          INPUT_MODE: ${{ github.event.inputs.build_mode }}
+          INPUT_APP_NAME: ${{ github.event.inputs.app_name }}
+          INPUT_FRAMES: ${{ github.event.inputs.duration_frames }}
         run: |
-          python -m pip install --upgrade pip
-          pip install edge-tts requests
+          python3 - << 'PYEOF' >> $GITHUB_ENV
+          import json, os
+          cfg = {}
+          if os.path.exists(".unbound_build_config.json"):
+              try:
+                  with open(".unbound_build_config.json", "r", encoding="utf-8") as f:
+                      parsed = json.load(f)
+                      if isinstance(parsed, dict):
+                          cfg = parsed
+              except Exception:
+                  pass
+          pdir = (os.environ.get("INPUT_DIR") or "").strip() or str(cfg.get("project_dir") or ".")
+          mode = (os.environ.get("INPUT_MODE") or "").strip() or str(cfg.get("build_mode") or "game")
+          app_name = (os.environ.get("INPUT_APP_NAME") or "").strip() or str(cfg.get("app_name") or "UnboundGodot")
+          frames = (os.environ.get("INPUT_FRAMES") or "").strip() or str(cfg.get("duration_frames") or "360")
+          print(f"PROJECT_DIR={pdir}")
+          print(f"BUILD_MODE={mode}")
+          print(f"APP_NAME={app_name}")
+          print(f"DURATION_FRAMES={frames}")
+          PYEOF
+
+      - name: Cache Godot 4.3 Engine & Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot_bin
+            ~/.local/share/godot/export_templates
+          key: godot-4.3-stable-android-v2
+
+      - name: Install Godot 4.3 Headless & Android Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot_bin ~/.local/share/godot/export_templates/4.3.stable
+          curl -fSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
+          unzip -o /tmp/godot.zip -d /tmp/godot_bin
+          mv /tmp/godot_bin/Godot_v4.3-stable_linux.x86_64 /tmp/godot_bin/godot
+          chmod +x /tmp/godot_bin/godot
+          curl -fSL -o /tmp/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
+          unzip -o /tmp/templates.tpz -d /tmp/tpl_extract
+          mv /tmp/tpl_extract/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_extract
+
+      - name: Set up JDK 17
+        if: env.BUILD_MODE == 'game'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configure Pre-Installed Android SDK
+        if: env.BUILD_MODE == 'game'
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Cache CC0 3D Asset Library
+        uses: actions/cache@v4
+        with:
+          path: /tmp/cc0_assets
+          key: unbound-cc0-glb-v1
+
+      - name: Fetch Curated CC0 3D Models & Audio Tools
+        run: |
+          mkdir -p /tmp/cc0_assets "$PROJECT_DIR/assets/cc0" "$PROJECT_DIR/audio"
+          if [ ! -f /tmp/cc0_assets/.ready ]; then
+            curl -fsSL -o /tmp/cc0_assets/CesiumMan.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb" || true
+            curl -fsSL -o /tmp/cc0_assets/Fox.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb" || true
+            curl -fsSL -o /tmp/cc0_assets/BoxAnimated.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb" || true
+            touch /tmp/cc0_assets/.ready
+          fi
+          cp -n /tmp/cc0_assets/*.glb "$PROJECT_DIR/assets/cc0/" 2>/dev/null || true
 
       - name: Synthesize Missing Voice Audio via Edge-TTS
-        shell: python
         run: |
-          import os
-          import json
-          import asyncio
-          import edge_tts
+          python3 - << 'PYEOF'
+          import json, os, subprocess, sys
+          pdir = os.environ.get("PROJECT_DIR", ".")
+          mpath = os.path.join(pdir, "audio", "voice_manifest.json")
+          if not os.path.exists(mpath) or os.path.getsize(mpath) == 0:
+              print("No voice_manifest.json found; skipping optional Edge-TTS synthesis.")
+              sys.exit(0)
+          try:
+              with open(mpath, "r", encoding="utf-8") as f:
+                  raw = json.load(f)
+          except Exception as exc:
+              print(f"Non-fatal: invalid voice_manifest.json ({exc}); skipping Edge-TTS.")
+              sys.exit(0)
 
-          manifest_path = "audio/voice_manifest.json"
-          if not os.path.exists(manifest_path):
-              print("Voice manifest not found, skipping.")
-              exit(0)
+          items = []
+          if isinstance(raw, list):
+              for idx, entry in enumerate(raw):
+                  if isinstance(entry, dict):
+                      items.append(entry)
+                  elif isinstance(entry, str) and entry.strip():
+                      items.append({"file": f"line_{idx + 1}.mp3", "text": entry.strip()})
+          elif isinstance(raw, dict):
+              nested = None
+              for key in ("entries", "voices", "files", "lines", "dialogue"):
+                  if isinstance(raw.get(key), list):
+                      nested = raw.get(key)
+                      break
+              if isinstance(nested, list):
+                  for idx, entry in enumerate(nested):
+                      if isinstance(entry, dict):
+                          items.append(entry)
+                      elif isinstance(entry, str) and entry.strip():
+                          items.append({"file": f"line_{idx + 1}.mp3", "text": entry.strip()})
+              else:
+                  for k, v in raw.items():
+                      if isinstance(v, dict):
+                          d = dict(v)
+                          d.setdefault("file", str(k))
+                          items.append(d)
+                      elif isinstance(v, str) and v.strip():
+                          items.append({"file": str(k), "text": v.strip()})
 
-          with open(manifest_path, "r", encoding="utf-8") as f:
-              data = json.load(f)
+          pending = []
+          for idx, obj in enumerate(items):
+              if not isinstance(obj, dict):
+                  continue
+              fname = str(obj.get("file") or f"line_{idx + 1}.mp3").strip()
+              if not fname.lower().endswith((".mp3", ".wav", ".ogg")):
+                  fname += ".mp3"
+              out_path = os.path.join(pdir, "audio", fname)
+              text = str(obj.get("text") or obj.get("line") or "").strip()
+              voice = str(obj.get("voice") or "hi-IN-MadhurNeural").strip()
+              if "-" not in voice:
+                  voice = "en-IN-PrabhatNeural"
+              if text and not os.path.exists(out_path):
+                  pending.append((voice, text, out_path))
 
-          cues = data.get("cues", [])
-          os.makedirs("audio/voices", exist_ok=True)
+          if not pending:
+              print("Zero missing audio lines; skipping Edge-TTS.")
+              sys.exit(0)
 
-          async def synth():
-              for cue in cues:
-                  if not isinstance(cue, dict):
-                      print(f"Skipping invalid cue entry: {cue}")
-                      continue
-                  cue_id = cue.get("id")
-                  text = cue.get("subtitle")
-                  if not cue_id or not text:
-                      continue
-                  out_path = f"audio/voices/{cue_id}.mp3"
-                  if os.path.exists(out_path):
-                      print(f"Audio already exists for {cue_id}")
-                      continue
-                  print(f"Synthesizing voice for '{cue_id}': {text}")
-                  communicate = edge_tts.Communicate(text, "en-IN-NeerjaNeural")
-                  await communicate.save(out_path)
+          try:
+              subprocess.run(["pip3", "install", "--quiet", "edge-tts"], check=False)
+          except Exception as exc:
+              print(f"Non-fatal pip edge-tts warning: {exc}")
 
-          asyncio.run(synth())
+          for voice, text, out_path in pending:
+              try:
+                  os.makedirs(os.path.dirname(out_path), exist_ok=True)
+                  subprocess.run(
+                      ["edge-tts", "--voice", voice, "--text", text, "--write-media", out_path],
+                      check=False,
+                      timeout=45
+                  )
+              except Exception as exc:
+                  print(f"Non-fatal voice synthesis error for {out_path}: {exc}")
+          PYEOF
+
+      - name: Ensure Persistent Keystore & Export Godot Android APK
+        if: env.BUILD_MODE == 'game'
+        run: |
+          mkdir -p keystore out_apk ~/.config/godot
+          if [ ! -f keystore/unbound_factory.jks ]; then
+            keytool -genkeypair -noprompt -keystore keystore/unbound_factory.jks \
+              -alias unbound_factory -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass unboundfactory2026 -keypass unboundfactory2026 \
+              -dname "CN=Unbound Factory, OU=Studio, O=Unbound, C=IN"
+            git config user.name "unbound-factory-bot"
+            git config user.email "bot@unbound.forge"
+            git add keystore/unbound_factory.jks
+            git commit -m "chore: init persistent unbound_factory.jks" || true
+            git push || true
+          fi
+          if [ ! -f keystore/debug.keystore ]; then
+            cp keystore/unbound_factory.jks keystore/debug.keystore
+          fi
+          for CFG in ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.3.tres; do
+            cat << EOF > "$CFG"
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$PWD/keystore/unbound_factory.jks"
+          export/android/debug_keystore_user = "unbound_factory"
+          export/android/debug_keystore_pass = "unboundfactory2026"
+          EOF
+          done
+          python3 - << 'PYEOF'
+          import os, re
+          pdir = os.environ.get("PROJECT_DIR", ".")
+          app_name = os.environ.get("APP_NAME", "UnboundGodot")
+          safe_slug = re.sub(r"[^a-z0-9]", "", app_name.lower())[:20] or "unboundgame"
+          preset_path = os.path.join(pdir, "export_presets.cfg")
+          ks_abs = os.path.abspath("keystore/unbound_factory.jks")
+          if not os.path.exists(preset_path):
+              os.makedirs(pdir, exist_ok=True)
+              default_cfg = f'''[preset.0]
+
+          name="Android"
+          platform="Android"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path=""
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=false
+          architectures/armeabi-v7a=true
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="1.0.0"
+          package/unique_name="com.unbound.{safe_slug}"
+          package/name="{app_name}"
+          keystore/debug="{ks_abs}"
+          keystore/debug_user="unbound_factory"
+          keystore/debug_password="unboundfactory2026"
+          keystore/release="{ks_abs}"
+          keystore/release_user="unbound_factory"
+          keystore/release_password="unboundfactory2026"
+          '''
+              open(preset_path, "w", encoding="utf-8").write(default_cfg)
+          else:
+              txt = open(preset_path, "r", encoding="utf-8").read()
+              if "keystore/release=" not in txt:
+                  txt += f'\nkeystore/release="{ks_abs}"\nkeystore/release_user="unbound_factory"\nkeystore/release_password="unboundfactory2026"\n'
+              if "keystore/debug=" not in txt:
+                  txt += f'keystore/debug="{ks_abs}"\nkeystore/debug_user="unbound_factory"\nkeystore/debug_password="unboundfactory2026"\n'
+              open(preset_path, "w", encoding="utf-8").write(txt)
+          PYEOF
+          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
+          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --export-release "Android" "$PWD/out_apk/game-release.apk"
+          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
+          ZIPALIGN=$(find "$ANDROID_SDK_ROOT/build-tools" -name zipalign | sort -V | tail -n 1)
+          "$ZIPALIGN" -f -p 4 out_apk/game-release.apk out_apk/aligned.apk || cp out_apk/game-release.apk out_apk/aligned.apk
+          "$APKSIGNER" sign --ks keystore/unbound_factory.jks \
+            --ks-key-alias unbound_factory \
+            --ks-pass pass:unboundfactory2026 \
+            --key-pass pass:unboundfactory2026 \
+            --out out_apk/app-release.apk \
+            out_apk/aligned.apk
+          rm -f out_apk/aligned.apk
+
+      - name: Upload Godot APK Artifact
+        if: env.BUILD_MODE == 'game'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbound-apk
+          path: out_apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Render 3D Cartoon Video Episode (Godot Movie Maker + FFmpeg)
+        if: env.BUILD_MODE == 'video'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb mesa-utils libvulkan1
+          mkdir -p out_video
+          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
+          xvfb-run -a /tmp/godot_bin/godot --rendering-driver opengl3 --path "$PROJECT_DIR" \
+            --write-movie "$PWD/out_video/render.avi" --fixed-fps 30 --quit-after "$DURATION_FRAMES"
+          if ls "$PROJECT_DIR/audio/"*.mp3 1> /dev/null 2>&1; then
+            ls "$PROJECT_DIR/audio/"*.mp3 | sort | sed "s/^/file '/;s/$/'/" > /tmp/concat.txt
+            ffmpeg -y -f concat -safe 0 -i /tmp/concat.txt -c:a aac /tmp/dialogue.m4a || true
+            if [ -f /tmp/dialogue.m4a ]; then
+              ffmpeg -y -i out_video/render.avi -i /tmp/dialogue.m4a -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest out_video/cartoon_episode.mp4
+            else
+              ffmpeg -y -i out_video/render.avi -c:v libx264 -pix_fmt yuv420p out_video/cartoon_episode.mp4
+            fi
+          else
+            ffmpeg -y -i out_video/render.avi -c:v libx264 -pix_fmt yuv420p out_video/cartoon_episode.mp4
+          fi
+
+      - name: Upload 3D Cartoon Video MP4
+        if: env.BUILD_MODE == 'video'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbound-video
+          path: out_video/cartoon_episode.mp4
+          if-no-files-found: error
