@@ -38,8 +38,10 @@ func _ready() -> void:
 	_load_voice_manifest()
 	_synthesize_all()
 
-	ambient_player.stream = _make_ambient_drone(4.0)
-	ambient_player.play()
+	var drone := _make_ambient_drone(4.0)
+	if ambient_player != null and drone != null:
+		ambient_player.stream = drone
+		ambient_player.play()
 
 
 func _make_player(db: float) -> AudioStreamPlayer:
@@ -51,15 +53,38 @@ func _make_player(db: float) -> AudioStreamPlayer:
 
 func _load_voice_manifest() -> void:
 	var path := "res://audio/voice_manifest.json"
-	if FileAccess.file_exists(path):
+	if ResourceLoader.exists(path) or FileAccess.file_exists(path):
 		var f := FileAccess.open(path, FileAccess.READ)
 		if f != null:
-			var parsed = JSON.parse_string(f.get_as_text())
-			if parsed is Dictionary:
-				voice_manifest = parsed
+			var raw_text := f.get_as_text()
+			if raw_text.strip_edges() != "":
+				var parsed = JSON.parse_string(raw_text)
+				if parsed is Dictionary:
+					voice_manifest = parsed
+	if not voice_manifest.has("dialogues") or not (voice_manifest["dialogues"] is Dictionary):
+		voice_manifest = {
+			"dialogues": {
+				"intro_wakeup": {
+					"speaker": "Aap",
+					"text": "Yeh main kahan phans gaya... is shaapit haveli se bhaagna hoga!",
+					"subtitle_hi": "ये मैं कहाँ फँस गया... इस शापित हवेली से भागना होगा!",
+					"duration": 3.2,
+					"tone": "whisper_low"
+				},
+				"ghost_taunt": {
+					"speaker": "Bhootni",
+					"text": "Kahan chhupa hai tu... main aa rahi hoon!",
+					"subtitle_hi": "कहाँ छुपा है तू... मैं आ रही हूँ!",
+					"duration": 3.0,
+					"tone": "ghost_echo"
+				}
+			}
+		}
 
 
 func _process(delta: float) -> void:
+	if heartbeat_player == null or sfx_heartbeat == null:
+		return
 	if heartbeat_intensity > 0.05:
 		var interval := lerpf(1.25, 0.34, clampf(heartbeat_intensity, 0.0, 1.0))
 		heartbeat_timer -= delta
@@ -78,18 +103,24 @@ func set_heartbeat_intensity(val: float) -> void:
 
 
 func play_voice_cue(cue_id: String) -> float:
-	var dialogues: Dictionary = voice_manifest.get("dialogues", {})
-	if not dialogues.has(cue_id):
+	var raw_dialogues = voice_manifest.get("dialogues", {})
+	if not (raw_dialogues is Dictionary) or not raw_dialogues.has(cue_id):
 		return 2.0
-	var entry: Dictionary = dialogues[cue_id]
-	var speaker: String = entry.get("speaker", "")
-	var text: String = entry.get("text", "")
-	var subtitle_hi: String = entry.get("subtitle_hi", text)
+	var raw_entry = raw_dialogues.get(cue_id, null)
+	if not (raw_entry is Dictionary):
+		return 2.0
+	var entry: Dictionary = raw_entry
+	var speaker: String = str(entry.get("speaker", ""))
+	var text: String = str(entry.get("text", ""))
+	var subtitle_hi: String = str(entry.get("subtitle_hi", text))
 	var duration: float = float(entry.get("duration", 2.8))
-	var audio_file: String = entry.get("audio_file", "")
-	var tone: String = entry.get("tone", "whisper_low")
+	var audio_file: String = str(entry.get("audio_file", ""))
+	var tone: String = str(entry.get("tone", "whisper_low"))
 
 	subtitle_requested.emit(speaker, text, subtitle_hi, duration, tone == "ghost_echo")
+
+	if voice_player == null:
+		return duration
 
 	if audio_file != "" and ResourceLoader.exists(audio_file):
 		var loaded = load(audio_file)
@@ -99,88 +130,72 @@ func play_voice_cue(cue_id: String) -> float:
 			return duration
 
 	# Fallback procedural eerie whisper/echo tone so dialogues always have audible presence
-	if tone == "ghost_echo":
+	if tone == "ghost_echo" and sfx_ghost_echo != null:
 		voice_player.stream = sfx_ghost_echo
 		voice_player.volume_db = -3.0
 		voice_player.play()
-	elif tone == "relief":
+	elif tone == "relief" and sfx_victory != null:
 		voice_player.stream = sfx_victory
 		voice_player.volume_db = -4.0
 		voice_player.play()
-	else:
+	elif sfx_whisper_low != null:
 		voice_player.stream = sfx_whisper_low
 		voice_player.volume_db = -9.0
 		voice_player.play()
 	return duration
 
 
+func _safe_play(player: AudioStreamPlayer, stream: AudioStream, pitch: float, db: float) -> void:
+	if player == null or stream == null:
+		return
+	player.stream = stream
+	player.pitch_scale = pitch
+	player.volume_db = db
+	player.play()
+
+
 func play_door_creak() -> void:
-	sfx_player.stream = sfx_door_creak
-	sfx_player.pitch_scale = randf_range(0.9, 1.08)
-	sfx_player.volume_db = -2.0
-	sfx_player.play()
+	_safe_play(sfx_player, sfx_door_creak, randf_range(0.9, 1.08), -2.0)
 
 
 func play_wood_break() -> void:
-	sfx_player.stream = sfx_wood_break
-	sfx_player.pitch_scale = randf_range(0.92, 1.05)
-	sfx_player.volume_db = 1.0
-	sfx_player.play()
+	_safe_play(sfx_player, sfx_wood_break, randf_range(0.92, 1.05), 1.0)
 
 
 func play_pickup() -> void:
-	sfx_player_2.stream = sfx_pickup
-	sfx_player_2.pitch_scale = 1.0
-	sfx_player_2.volume_db = -3.0
-	sfx_player_2.play()
+	_safe_play(sfx_player_2, sfx_pickup, 1.0, -3.0)
 
 
 func play_click() -> void:
-	sfx_player_2.stream = sfx_click
-	sfx_player_2.pitch_scale = randf_range(0.95, 1.05)
-	sfx_player_2.volume_db = -6.0
-	sfx_player_2.play()
+	_safe_play(sfx_player_2, sfx_click, randf_range(0.95, 1.05), -6.0)
 
 
 func play_locked() -> void:
-	sfx_player_2.stream = sfx_locked
-	sfx_player_2.pitch_scale = 1.0
-	sfx_player_2.volume_db = -4.0
-	sfx_player_2.play()
+	_safe_play(sfx_player_2, sfx_locked, 1.0, -4.0)
 
 
 func play_player_step() -> void:
-	sfx_player_2.stream = sfx_footstep_player
-	sfx_player_2.pitch_scale = randf_range(0.85, 1.15)
-	sfx_player_2.volume_db = -14.0
-	sfx_player_2.play()
+	_safe_play(sfx_player_2, sfx_footstep_player, randf_range(0.85, 1.15), -14.0)
 
 
 func play_ghost_step(distance: float) -> void:
 	if distance > 15.0:
 		return
 	var vol := lerpf(0.0, -24.0, clampf(distance / 15.0, 0.0, 1.0))
-	sfx_player.stream = sfx_footstep_ghost
-	sfx_player.pitch_scale = randf_range(0.75, 0.95)
-	sfx_player.volume_db = vol
-	sfx_player.play()
+	_safe_play(sfx_player, sfx_footstep_ghost, randf_range(0.75, 0.95), vol)
 
 
 func play_jumpscare() -> void:
-	sfx_player.stream = sfx_jumpscare
-	sfx_player.pitch_scale = 1.0
-	sfx_player.volume_db = 2.0
-	sfx_player.play()
+	_safe_play(sfx_player, sfx_jumpscare, 1.0, 2.0)
 
 
 func play_victory() -> void:
-	sfx_player.stream = sfx_victory
-	sfx_player.pitch_scale = 1.0
-	sfx_player.volume_db = -1.0
-	sfx_player.play()
+	_safe_play(sfx_player, sfx_victory, 1.0, -1.0)
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	if samples.is_empty():
+		return AudioStreamWAV.new()
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
 	for i in range(samples.size()):
