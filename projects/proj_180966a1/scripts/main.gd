@@ -136,14 +136,12 @@ func _setup_environment() -> void:
 	env.glow_intensity = 0.45
 	env.glow_bloom = 0.18
 
-	# Exponential dark horror fog (fast & universal on Mobile) + volumetric fog config
+	# Standard exponential dark horror fog (volumetric fog disabled for Android Mobile GPU stability)
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.04, 0.045, 0.065)
-	env.fog_density = 0.052
+	env.fog_light_color = Color(0.02, 0.02, 0.03)
+	env.fog_density = 0.065
 	env.fog_sky_affect = 0.2
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.032
-	env.volumetric_fog_albedo = Color(0.12, 0.13, 0.16)
+	env.volumetric_fog_enabled = false
 
 	world_env.environment = env
 	add_child(world_env)
