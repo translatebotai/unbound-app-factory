@@ -1,45 +1,45 @@
 class_name HaveliBuilder
 extends Node3D
 
-const WALL_HEIGHT: float = 3.4
-const WALL_THICK: float = 0.30
-const DOOR_WIDTH: float = 1.25
-const DOOR_HEIGHT: float = 2.25
+const WALL_HEIGHT: float = 3.6
+const WALL_THICKNESS: float = 0.28
+const DOOR_WIDTH: float = 1.38
+const DOOR_HEIGHT: float = 2.38
 
-var doors: Array[Interactable] = []
 var interactables: Array[Interactable] = []
+var doors: Array[Interactable] = []
 var exit_door: Interactable = null
 var flicker_lights: Array[OmniLight3D] = []
-var _flicker_base_energies: Array[float] = []
-var _flicker_phases: Array[float] = []
-var _built: bool = false
+var candle_flames: Array[MeshInstance3D] = []
 
-var _mat_wall: StandardMaterial3D
-var _mat_wall_stain: StandardMaterial3D
 var _mat_floor_wood: StandardMaterial3D
 var _mat_floor_tile: StandardMaterial3D
 var _mat_ceiling: StandardMaterial3D
 var _mat_carpet: StandardMaterial3D
+var _mat_wall: StandardMaterial3D
+var _mat_wall_stain: StandardMaterial3D
 var _mat_trim: StandardMaterial3D
 var _mat_table_wood: StandardMaterial3D
+var _mat_dark_wood: StandardMaterial3D
 var _mat_gold: StandardMaterial3D
 var _mat_iron: StandardMaterial3D
-var _mat_fabric_cream: StandardMaterial3D
-var _mat_fabric_red: StandardMaterial3D
-var _mat_parchment: StandardMaterial3D
-var _mat_stone: StandardMaterial3D
-var _mat_glass_glow: StandardMaterial3D
+var _mat_rust: StandardMaterial3D
 var _mat_canvas_dark: StandardMaterial3D
-var _mat_canvas_muted: StandardMaterial3D
+var _mat_canvas_portrait: StandardMaterial3D
+var _mat_cloth_bed: StandardMaterial3D
+var _mat_pillow: StandardMaterial3D
+var _mat_crate: StandardMaterial3D
+var _mat_sack: StandardMaterial3D
+var _mat_stone: StandardMaterial3D
+var _mat_wax: StandardMaterial3D
+var _mat_glow_warm: StandardMaterial3D
+var _mat_flame: StandardMaterial3D
+var _mat_paper: StandardMaterial3D
+var _mat_glass_dim: StandardMaterial3D
 
-func _ready() -> void:
-	build_haveli()
-
-func build_haveli() -> void:
-	if _built:
-		return
-	_built = true
-	_init_materials()
+func build_all() -> void:
+	_clear_existing()
+	_build_materials()
 	_build_floors_and_ceilings()
 	_build_outer_and_inner_walls()
 	_build_doors()
@@ -49,187 +49,151 @@ func build_haveli() -> void:
 	_build_exit_hall_props()
 	_build_ceiling_lights()
 
-func _process(_delta: float) -> void:
-	update_flicker_lights(Time.get_ticks_msec() * 0.001)
+func _clear_existing() -> void:
+	interactables.clear()
+	doors.clear()
+	flicker_lights.clear()
+	candle_flames.clear()
+	exit_door = null
+	for child: Node in get_children():
+		remove_child(child)
+		child.queue_free()
 
-func update_flicker_lights(t: float) -> void:
-	for i in range(flicker_lights.size()):
-		var light: OmniLight3D = flicker_lights[i]
-		if not is_instance_valid(light):
-			continue
-		var base_e: float = _flicker_base_energies[i]
-		var phase: float = _flicker_phases[i]
-		var wave: float = sin(t * 7.3 + phase) * 0.06 + sin(t * 17.9 + phase * 1.7) * 0.04
-		var dip: float = 0.0
-		if sin(t * 1.3 + phase * 2.3) > 0.96:
-			dip = -0.22
-		light.light_energy = maxf(0.15, base_e * (1.0 + wave + dip))
-
-func _init_materials() -> void:
-	_mat_wall = _make_plaster_material(Color(0.56, 0.50, 0.42, 1.0), Color(0.42, 0.36, 0.30, 1.0), 0.92, 11)
-	_mat_wall_stain = _make_plaster_material(Color(0.43, 0.39, 0.33, 1.0), Color(0.24, 0.22, 0.18, 1.0), 0.95, 29)
-	_mat_floor_wood = _make_wood_material(Color(0.27, 0.17, 0.10, 1.0), Color(0.16, 0.10, 0.06, 1.0), 0.78, 41)
-	_mat_floor_tile = _make_tile_material(Color(0.32, 0.30, 0.27, 1.0), Color(0.18, 0.17, 0.15, 1.0), 0.74)
-	_mat_ceiling = _make_plaster_material(Color(0.26, 0.23, 0.20, 1.0), Color(0.16, 0.14, 0.12, 1.0), 0.96, 53)
-	_mat_carpet = _make_carpet_material(Color(0.38, 0.09, 0.08, 1.0), Color(0.22, 0.05, 0.04, 1.0), Color(0.56, 0.42, 0.18, 1.0))
-	_mat_trim = _make_wood_material(Color(0.15, 0.09, 0.05, 1.0), Color(0.08, 0.05, 0.03, 1.0), 0.68, 67)
-	_mat_table_wood = _make_wood_material(Color(0.30, 0.18, 0.10, 1.0), Color(0.18, 0.10, 0.05, 1.0), 0.62, 73)
-	_mat_gold = _make_solid_material(Color(0.82, 0.63, 0.22, 1.0), 0.32, 0.85)
-	_mat_iron = _make_solid_material(Color(0.18, 0.19, 0.21, 1.0), 0.48, 0.78)
-	_mat_fabric_cream = _make_solid_material(Color(0.68, 0.62, 0.50, 1.0), 0.92, 0.0)
-	_mat_fabric_red = _make_solid_material(Color(0.45, 0.11, 0.10, 1.0), 0.88, 0.0)
-	_mat_parchment = _make_solid_material(Color(0.82, 0.74, 0.56, 1.0), 0.85, 0.0)
-	_mat_stone = _make_plaster_material(Color(0.40, 0.37, 0.33, 1.0), Color(0.26, 0.24, 0.21, 1.0), 0.88, 89)
-	_mat_canvas_dark = _make_solid_material(Color(0.16, 0.12, 0.10, 1.0), 0.75, 0.0)
-	_mat_canvas_muted = _make_solid_material(Color(0.28, 0.21, 0.16, 1.0), 0.78, 0.0)
-
-	_mat_glass_glow = StandardMaterial3D.new()
-	_mat_glass_glow.albedo_color = Color(1.0, 0.84, 0.48, 1.0)
-	_mat_glass_glow.emission_enabled = true
-	_mat_glass_glow.emission = Color(1.0, 0.72, 0.32, 1.0)
-	_mat_glass_glow.emission_energy_multiplier = 2.6
-	_mat_glass_glow.roughness = 0.25
-
-func _make_solid_material(col: Color, rough: float, metal: float) -> StandardMaterial3D:
+func _make_mat(color: Color, roughness_val: float = 0.85, metallic_val: float = 0.0) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = rough
-	mat.metallic = metal
+	mat.albedo_color = color
+	mat.roughness = roughness_val
+	mat.metallic = metallic_val
 	return mat
 
-func _make_plaster_material(base_col: Color, stain_col: Color, rough: float, seed_val: int) -> StandardMaterial3D:
-	var size: int = 128
-	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = seed_val
-	for y in range(size):
-		var damp: float = clampf((float(y) / float(size) - 0.55) * 1.4, 0.0, 0.65)
-		for x in range(size):
-			var n: float = rng.randf() * 0.20 + sin(float(x) * 0.11 + float(seed_val)) * 0.06 + cos(float(y) * 0.09) * 0.06
-			var t: float = clampf(n + damp * 0.65, 0.0, 1.0)
-			img.set_pixel(x, y, base_col.lerp(stain_col, t))
-	var tex: ImageTexture = ImageTexture.create_from_image(img)
+func _make_emissive_mat(color: Color, emission_col: Color, energy: float, roughness_val: float = 0.35) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = rough
-	mat.uv1_scale = Vector3(2.0, 1.5, 1.0)
+	mat.albedo_color = color
+	mat.roughness = roughness_val
+	mat.emission_enabled = true
+	mat.emission = emission_col
+	mat.emission_energy_multiplier = energy
 	return mat
 
-func _make_wood_material(col_a: Color, col_b: Color, rough: float, seed_val: int) -> StandardMaterial3D:
-	var size: int = 128
-	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = seed_val
-	for y in range(size):
-		var plank_seam: float = 1.0 if (y % 16 == 0) else 0.0
-		var plank_tint: float = fmod(float((y / 16) * 37 + seed_val), 10.0) * 0.04
-		for x in range(size):
-			var grain: float = sin(float(y) * 0.55 + sin(float(x) * 0.08) * 1.8) * 0.5 + 0.5
-			var noise: float = rng.randf() * 0.08
-			var t: float = clampf(grain * 0.55 + plank_tint + noise, 0.0, 1.0)
-			var c: Color = col_a.lerp(col_b, t)
-			if plank_seam > 0.5:
-				c = col_b.darkened(0.35)
-			img.set_pixel(x, y, c)
-	var tex: ImageTexture = ImageTexture.create_from_image(img)
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = rough
-	mat.uv1_scale = Vector3(2.0, 2.0, 1.0)
-	return mat
+func _build_materials() -> void:
+	_mat_floor_wood = _make_mat(Color(0.22, 0.14, 0.09, 1.0), 0.78, 0.04)
+	_mat_floor_tile = _make_mat(Color(0.20, 0.19, 0.18, 1.0), 0.68, 0.05)
+	_mat_ceiling = _make_mat(Color(0.18, 0.15, 0.13, 1.0), 0.94, 0.0)
+	_mat_carpet = _make_mat(Color(0.36, 0.08, 0.09, 1.0), 0.96, 0.0)
+	_mat_wall = _make_mat(Color(0.33, 0.28, 0.22, 1.0), 0.92, 0.0)
+	_mat_wall_stain = _make_mat(Color(0.25, 0.22, 0.17, 1.0), 0.96, 0.0)
+	_mat_trim = _make_mat(Color(0.14, 0.09, 0.06, 1.0), 0.74, 0.05)
+	_mat_table_wood = _make_mat(Color(0.27, 0.16, 0.09, 1.0), 0.72, 0.05)
+	_mat_dark_wood = _make_mat(Color(0.15, 0.09, 0.05, 1.0), 0.68, 0.08)
+	_mat_gold = _make_mat(Color(0.76, 0.58, 0.22, 1.0), 0.34, 0.85)
+	_mat_iron = _make_mat(Color(0.16, 0.16, 0.18, 1.0), 0.52, 0.82)
+	_mat_rust = _make_mat(Color(0.30, 0.15, 0.09, 1.0), 0.82, 0.45)
+	_mat_canvas_dark = _make_mat(Color(0.08, 0.07, 0.06, 1.0), 0.88, 0.0)
+	_mat_canvas_portrait = _make_mat(Color(0.24, 0.18, 0.13, 1.0), 0.85, 0.0)
+	_mat_cloth_bed = _make_mat(Color(0.34, 0.14, 0.14, 1.0), 0.95, 0.0)
+	_mat_pillow = _make_mat(Color(0.62, 0.56, 0.46, 1.0), 0.94, 0.0)
+	_mat_crate = _make_mat(Color(0.30, 0.21, 0.12, 1.0), 0.88, 0.0)
+	_mat_sack = _make_mat(Color(0.42, 0.34, 0.23, 1.0), 0.96, 0.0)
+	_mat_stone = _make_mat(Color(0.32, 0.30, 0.27, 1.0), 0.86, 0.02)
+	_mat_wax = _make_mat(Color(0.78, 0.72, 0.58, 1.0), 0.55, 0.0)
+	_mat_paper = _make_mat(Color(0.68, 0.61, 0.47, 1.0), 0.92, 0.0)
+	_mat_glass_dim = _make_mat(Color(0.26, 0.31, 0.28, 0.58), 0.20, 0.15)
+	_mat_glass_dim.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat_glow_warm = _make_emissive_mat(Color(1.0, 0.88, 0.62, 1.0), Color(1.0, 0.76, 0.38, 1.0), 3.6, 0.2)
+	_mat_flame = _make_emissive_mat(Color(1.0, 0.75, 0.28, 1.0), Color(1.0, 0.58, 0.16, 1.0), 4.8, 0.1)
 
-func _make_tile_material(col_a: Color, col_b: Color, rough: float) -> StandardMaterial3D:
-	var size: int = 128
-	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	for y in range(size):
-		for x in range(size):
-			var tx: int = x / 32
-			var ty: int = y / 32
-			var grout: bool = (x % 32 == 0 or y % 32 == 0 or x % 32 == 31 or y % 32 == 31)
-			if grout:
-				img.set_pixel(x, y, col_b.darkened(0.35))
-			elif (tx + ty) % 2 == 0:
-				img.set_pixel(x, y, col_a)
-			else:
-				img.set_pixel(x, y, col_b)
-	var tex: ImageTexture = ImageTexture.create_from_image(img)
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = rough
-	mat.uv1_scale = Vector3(3.0, 3.0, 1.0)
-	return mat
-
-func _make_carpet_material(col_main: Color, col_dark: Color, col_gold: Color) -> StandardMaterial3D:
-	var size: int = 128
-	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	for y in range(size):
-		for x in range(size):
-			var border: bool = (x < 8 or x >= size - 8 or y < 8 or y >= size - 8)
-			var inner_line: bool = (x == 12 or x == size - 13 or y == 12 or y == size - 13)
-			var diamond: bool = ((absi((x % 32) - 16) + absi((y % 32) - 16)) < 6)
-			if inner_line:
-				img.set_pixel(x, y, col_gold)
-			elif border:
-				img.set_pixel(x, y, col_dark)
-			elif diamond:
-				img.set_pixel(x, y, col_gold.lerp(col_main, 0.45))
-			else:
-				img.set_pixel(x, y, col_main if ((x + y) % 4 != 0) else col_dark.lerp(col_main, 0.55))
-	var tex: ImageTexture = ImageTexture.create_from_image(img)
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = 0.96
-	mat.uv1_scale = Vector3(2.0, 1.0, 1.0)
-	return mat
-
-func load_glb_or_fallback(path: String, fallback_builder: Callable) -> Node3D:
+func load_glb_or_fallback(path: String, fallback: Callable) -> Node3D:
 	if ResourceLoader.exists(path):
-		var res: Resource = ResourceLoader.load(path)
+		var res: Resource = load(path)
 		if res is PackedScene:
 			var inst: Node = (res as PackedScene).instantiate()
 			if inst is Node3D:
 				return inst as Node3D
-	var built: Variant = fallback_builder.call()
+			if inst != null:
+				inst.queue_free()
+	var built: Variant = fallback.call()
 	if built is Node3D:
 		return built as Node3D
 	return Node3D.new()
 
-func fit_model_to_height(model: Node3D, target_height: float, bottom_align: bool = true) -> Node3D:
-	var wrapper: Node3D = Node3D.new()
-	wrapper.add_child(model)
-	var bounds: Dictionary = {"valid": false, "aabb": AABB()}
-	_accumulate_aabb(model, Transform3D.IDENTITY, bounds)
-	if bool(bounds["valid"]):
-		var aabb: AABB = bounds["aabb"] as AABB
-		if aabb.size.y > 0.001:
-			var s: float = target_height / aabb.size.y
-			model.scale = Vector3(s, s, s)
-			var center_x: float = (aabb.position.x + aabb.size.x * 0.5) * s
-			var center_z: float = (aabb.position.z + aabb.size.z * 0.5) * s
-			var offset_y: float = -aabb.position.y * s if bottom_align else -(aabb.position.y + aabb.size.y * 0.5) * s
-			model.position = Vector3(-center_x, offset_y, -center_z)
-	return wrapper
-
-func _accumulate_aabb(node: Node, parent_xform: Transform3D, bounds: Dictionary) -> void:
-	var current_xform: Transform3D = parent_xform
+func _collect_mesh_aabb(node: Node, parent_xform: Transform3D, result: Dictionary) -> void:
+	var local_xform: Transform3D = parent_xform
 	if node is Node3D:
-		current_xform = parent_xform * (node as Node3D).transform
+		local_xform = parent_xform * (node as Node3D).transform
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null:
-			var local_aabb: AABB = mi.mesh.get_aabb()
-			var transformed_aabb: AABB = current_xform * local_aabb
-			if not bool(bounds["valid"]):
-				bounds["aabb"] = transformed_aabb
-				bounds["valid"] = true
-			else:
-				bounds["aabb"] = (bounds["aabb"] as AABB).merge(transformed_aabb)
-	for child in node.get_children():
-		_accumulate_aabb(child, current_xform, bounds)
+			var mesh_aabb: AABB = mi.mesh.get_aabb()
+			var corners: Array[Vector3] = [
+				mesh_aabb.position,
+				mesh_aabb.position + Vector3(mesh_aabb.size.x, 0.0, 0.0),
+				mesh_aabb.position + Vector3(0.0, mesh_aabb.size.y, 0.0),
+				mesh_aabb.position + Vector3(0.0, 0.0, mesh_aabb.size.z),
+				mesh_aabb.position + Vector3(mesh_aabb.size.x, mesh_aabb.size.y, 0.0),
+				mesh_aabb.position + Vector3(mesh_aabb.size.x, 0.0, mesh_aabb.size.z),
+				mesh_aabb.position + Vector3(0.0, mesh_aabb.size.y, mesh_aabb.size.z),
+				mesh_aabb.position + mesh_aabb.size
+			]
+			for c: Vector3 in corners:
+				var p: Vector3 = local_xform * c
+				if not bool(result["init"]):
+					result["min"] = p
+					result["max"] = p
+					result["init"] = true
+				else:
+					var mn: Vector3 = result["min"]
+					var mx: Vector3 = result["max"]
+					result["min"] = Vector3(minf(mn.x, p.x), minf(mn.y, p.y), minf(mn.z, p.z))
+					result["max"] = Vector3(maxf(mx.x, p.x), maxf(mx.y, p.y), maxf(mx.z, p.z))
+	for child: Node in node.get_children():
+		_collect_mesh_aabb(child, local_xform, result)
 
-func _add_solid_box(parent: Node3D, p_name: String, pos: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
+func fit_model_to_height(model: Node3D, target_height: float, bottom_align: bool = true) -> Node3D:
+	var wrapper: Node3D = Node3D.new()
+	wrapper.add_child(model)
+	var data: Dictionary = {"init": false, "min": Vector3.ZERO, "max": Vector3.ZERO}
+	_collect_mesh_aabb(model, Transform3D.IDENTITY, data)
+	if not bool(data["init"]):
+		return wrapper
+	var mn: Vector3 = data["min"]
+	var mx: Vector3 = data["max"]
+	var size: Vector3 = mx - mn
+	if size.y > 0.001:
+		var s: float = target_height / size.y
+		model.scale = Vector3(s, s, s)
+		var center_xz: Vector2 = Vector2((mn.x + mx.x) * 0.5, (mn.z + mx.z) * 0.5) * s
+		var bottom_y: float = mn.y * s if bottom_align else ((mn.y + mx.y) * 0.5) * s
+		model.position = Vector3(-center_xz.x, -bottom_y, -center_xz.y)
+	return wrapper
+
+func _add_visual_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = node_name
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func _add_visual_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = node_name
+	var mesh: CylinderMesh = CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 14
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func _add_solid_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
 	var body: StaticBody3D = StaticBody3D.new()
-	body.name = p_name
+	body.name = node_name
 	body.position = pos
 	body.collision_layer = 1
 	body.collision_mask = 1
@@ -249,62 +213,70 @@ func _add_solid_box(parent: Node3D, p_name: String, pos: Vector3, size: Vector3,
 	body.add_child(mi)
 	return body
 
-func _add_visual_box(parent: Node3D, p_name: String, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.name = p_name
-	var mesh: BoxMesh = BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
+func _add_solid_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, mat: Material) -> StaticBody3D:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	body.collision_layer = 1
+	body.collision_mask = 1
+	parent.add_child(body)
 
-func _add_visual_cylinder(parent: Node3D, p_name: String, pos: Vector3, top_r: float, bottom_r: float, height: float, mat: Material) -> MeshInstance3D:
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var shape: CylinderShape3D = CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	col.shape = shape
+	body.add_child(col)
+
 	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.name = p_name
 	var mesh: CylinderMesh = CylinderMesh.new()
-	mesh.top_radius = top_r
-	mesh.bottom_radius = bottom_r
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
 	mesh.height = height
-	mesh.radial_segments = 12
+	mesh.radial_segments = 14
 	mi.mesh = mesh
 	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
+	body.add_child(mi)
+	return body
 
-func _add_wall_segment(p_name: String, p_start: Vector2, p_end: Vector2, y_bottom: float, y_top: float, mat: Material) -> void:
-	var delta: Vector2 = p_end - p_start
+func _add_wall_segment(seg_name: String, p1: Vector2, p2: Vector2, y_bottom: float, y_top: float, mat: Material) -> void:
+	var delta: Vector2 = p2 - p1
 	var length: float = delta.length()
 	var height: float = y_top - y_bottom
-	if length < 0.01 or height < 0.01:
+	if length <= 0.01 or height <= 0.01:
 		return
-	var dir: Vector2 = delta / length
-	var mid_xz: Vector2 = (p_start + p_end) * 0.5
-	var center: Vector3 = Vector3(mid_xz.x, (y_bottom + y_top) * 0.5, mid_xz.y)
-	var horizontal: bool = absf(dir.x) > 0.5
-	var size: Vector3 = Vector3(length, height, WALL_THICK) if horizontal else Vector3(WALL_THICK, height, length)
-	_add_solid_box(self, p_name, center, size, mat)
+	var mid: Vector2 = (p1 + p2) * 0.5
+	var wall: StaticBody3D = _add_solid_box(
+		self,
+		seg_name,
+		Vector3(mid.x, (y_bottom + y_top) * 0.5, mid.y),
+		Vector3(length, height, WALL_THICKNESS),
+		mat
+	)
+	wall.rotation.y = -atan2(delta.y, delta.x)
 
-func _add_wall_with_door(p_name: String, p_start: Vector2, p_end: Vector2, door_center_xz: Vector2, door_w: float, door_h: float, mat: Material) -> void:
-	var dir: Vector2 = (p_end - p_start).normalized()
-	var d_start: Vector2 = door_center_xz - dir * (door_w * 0.5)
-	var d_end: Vector2 = door_center_xz + dir * (door_w * 0.5)
+func _add_wall_with_door(wall_name: String, p1: Vector2, p2: Vector2, door_center: Vector2, door_w: float, door_h: float, mat: Material) -> void:
+	var delta: Vector2 = p2 - p1
+	if delta.length() <= 0.01:
+		return
+	var dir: Vector2 = delta.normalized()
+	var angle_y: float = -atan2(dir.y, dir.x)
+	var d_left: Vector2 = door_center - dir * (door_w * 0.5)
+	var d_right: Vector2 = door_center + dir * (door_w * 0.5)
 
-	if p_start.distance_to(d_start) > 0.02:
-		_add_wall_segment(p_name + "_Left", p_start, d_start, 0.0, WALL_HEIGHT, mat)
-	if d_end.distance_to(p_end) > 0.02:
-		_add_wall_segment(p_name + "_Right", d_end, p_end, 0.0, WALL_HEIGHT, mat)
-	_add_wall_segment(p_name + "_Lintel", d_start, d_end, door_h, WALL_HEIGHT, mat)
+	_add_wall_segment(wall_name + "_L", p1, d_left, 0.0, WALL_HEIGHT, mat)
+	_add_wall_segment(wall_name + "_R", d_right, p2, 0.0, WALL_HEIGHT, mat)
+	_add_wall_segment(wall_name + "_Top", d_left, d_right, door_h, WALL_HEIGHT, mat)
 
-	# Dark wooden doorframe trim posts
-	var horizontal: bool = absf(dir.x) > 0.5
-	var post_size: Vector3 = Vector3(0.11, door_h, WALL_THICK + 0.08) if horizontal else Vector3(WALL_THICK + 0.08, door_h, 0.11)
-	_add_solid_box(self, p_name + "_PostL", Vector3(d_start.x, door_h * 0.5, d_start.y), post_size, _mat_trim)
-	_add_solid_box(self, p_name + "_PostR", Vector3(d_end.x, door_h * 0.5, d_end.y), post_size, _mat_trim)
-	var top_size: Vector3 = Vector3(door_w + 0.18, 0.12, WALL_THICK + 0.09) if horizontal else Vector3(WALL_THICK + 0.09, 0.12, door_w + 0.18)
-	_add_solid_box(self, p_name + "_TopTrim", Vector3(door_center_xz.x, door_h + 0.04, door_center_xz.y), top_size, _mat_trim)
+	# Doorway wooden frame jambs and lintel
+	var frame: Node3D = Node3D.new()
+	frame.name = wall_name + "_DoorFrame"
+	frame.position = Vector3(door_center.x, 0.0, door_center.y)
+	frame.rotation.y = angle_y
+	add_child(frame)
+	_add_visual_box(frame, "Jamb_L", Vector3(-door_w * 0.5 - 0.05, door_h * 0.5, 0.0), Vector3(0.10, door_h, WALL_THICKNESS + 0.08), _mat_trim)
+	_add_visual_box(frame, "Jamb_R", Vector3(door_w * 0.5 + 0.05, door_h * 0.5, 0.0), Vector3(0.10, door_h, WALL_THICKNESS + 0.08), _mat_trim)
+	_add_visual_box(frame, "Lintel", Vector3(0.0, door_h + 0.06, 0.0), Vector3(door_w + 0.24, 0.14, WALL_THICKNESS + 0.10), _mat_trim)
 
 func _build_floors_and_ceilings() -> void:
 	# Room 1: Bedroom (-6..0, 2..8)
@@ -499,4 +471,31 @@ func _build_framed_painting(parent: Node3D, p_name: String, pos: Vector3, rot_y:
 
 	_add_visual_box(grp, "Frame", Vector3(0.0, 0.0, 0.0), Vector3(width + 0.14, height + 0.14, 0.05), _mat_gold)
 	_add_visual_box(grp, "InnerTrim", Vector3(0.0, 0.0, 0.02), Vector3(width + 0.06, height + 0.06, 0.03), _mat_trim)
-	_add_visual_box(grp, "Canvas", Vector3(0.0, 0.0, 0.032), Vector3(width, height, 0.02), _mat_canvas_dark if
+	_add_visual_box(grp, "Canvas", Vector3(0.0, 0.0, 0.032), Vector3(width, height, 0.02), _mat_canvas_dark if dark_canvas else _mat_canvas_portrait)
+
+	if not dark_canvas:
+		_add_visual_box(grp, "PortraitShoulders", Vector3(0.0, -height * 0.24, 0.044), Vector3(width * 0.56, height * 0.34, 0.01), _mat_trim)
+		_add_visual_cylinder(grp, "PortraitHead", Vector3(0.0, height * 0.08, 0.046), width * 0.14, 0.015, _mat_paper)
+
+func _add_candle(parent: Node3D, c_name: String, pos: Vector3, add_light: bool = false, light_energy: float = 0.65) -> void:
+	var grp: Node3D = Node3D.new()
+	grp.name = c_name
+	grp.position = pos
+	parent.add_child(grp)
+
+	_add_visual_cylinder(grp, "Holder", Vector3(0.0, 0.015, 0.0), 0.075, 0.03, _mat_gold)
+	_add_visual_cylinder(grp, "Wax", Vector3(0.0, 0.11, 0.0), 0.03, 0.16, _mat_wax)
+	var flame: MeshInstance3D = _add_visual_cylinder(grp, "Flame", Vector3(0.0, 0.22, 0.0), 0.016, 0.06, _mat_flame)
+	candle_flames.append(flame)
+
+	if add_light:
+		var omni: OmniLight3D = OmniLight3D.new()
+		omni.position = Vector3(0.0, 0.28, 0.0)
+		omni.light_color = Color(1.0, 0.68, 0.32, 1.0)
+		omni.light_energy = light_energy
+		omni.omni_range = 4.6
+		omni.shadow_enabled = false
+		grp.add_child(omni)
+		flicker_lights.append(omni)
+
+func _add_table(parent: Node3D, t
