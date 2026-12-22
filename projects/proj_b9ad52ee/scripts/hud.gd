@@ -14,6 +14,7 @@ var _joy_knob: ColorRect
 
 # Look pad state
 var _look_touch_id: int = -1
+var _look_mouse_pressed: bool = false
 var _look_zone: Control
 
 # UI Widgets
@@ -294,15 +295,16 @@ func _on_joystick_gui_input(event: InputEvent) -> void:
 			_reset_joystick()
 	elif event is InputEventScreenDrag and event.index == _joy_touch_id:
 		_update_joystick(event.position)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_joy_touch_id = 99
+	elif not DisplayServer.is_touchscreen_available():
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and _joy_touch_id == -1:
+				_joy_touch_id = 99
+				_update_joystick(event.position)
+			elif not event.pressed and _joy_touch_id == 99:
+				_joy_touch_id = -1
+				_reset_joystick()
+		elif event is InputEventMouseMotion and _joy_touch_id == 99:
 			_update_joystick(event.position)
-		else:
-			_joy_touch_id = -1
-			_reset_joystick()
-	elif event is InputEventMouseMotion and _joy_touch_id == 99:
-		_update_joystick(event.position)
 
 func _update_joystick(local_pos: Vector2) -> void:
 	var offset := local_pos - _joy_center
@@ -328,9 +330,12 @@ func _on_look_gui_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and event.index == _look_touch_id:
 		if player != null and player.has_method("add_look_delta"):
 			player.add_look_delta(event.relative)
-	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		if player != null and player.has_method("add_look_delta"):
-			player.add_look_delta(event.relative)
+	elif not DisplayServer.is_touchscreen_available():
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_look_mouse_pressed = event.pressed
+		elif event is InputEventMouseMotion and _look_mouse_pressed:
+			if player != null and player.has_method("add_look_delta"):
+				player.add_look_delta(event.relative)
 
 func play_voice_line(line_id: String, fallback_text: String = "") -> void:
 	var txt := fallback_text

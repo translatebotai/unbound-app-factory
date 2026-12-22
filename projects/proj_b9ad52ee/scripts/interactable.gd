@@ -16,6 +16,8 @@ func _ready() -> void:
 	collision_mask = 0
 	monitoring = false
 	monitorable = true
+	if kind == "hide_spot":
+		add_to_group("hide_spots")
 	if door_hinge != null:
 		_base_rot_y = door_hinge.rotation.y
 

@@ -109,7 +109,8 @@ func _process_patrol(delta: float) -> void:
 
 func _process_investigate(delta: float) -> void:
 	investigate_timer -= delta
-	_move_towards(investigate_target, INVESTIGATE_SPEED, delta)
+	var step_target := _steer_through_doorways(investigate_target)
+	_move_towards(step_target, INVESTIGATE_SPEED, delta)
 	var flat_dist := Vector2(investigate_target.x - global_position.x, investigate_target.z - global_position.z).length()
 	if flat_dist < 0.9 or investigate_timer <= 0.0:
 		state = State.PATROL
@@ -187,7 +188,7 @@ func hear_sound(sound_pos: Vector3, radius: float) -> void:
 	if state == State.CHASE or state == State.JUMPSCARE:
 		return
 	if global_position.distance_to(sound_pos) <= radius:
-		investigate_target = _steer_through_doorways(sound_pos)
+		investigate_target = sound_pos
 		investigate_timer = 5.0
 		state = State.INVESTIGATE
 
