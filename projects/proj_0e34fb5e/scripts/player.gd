@@ -6,7 +6,7 @@ extends CharacterBody3D
 
 var move_dir: Vector3 = Vector3.ZERO
 
-func _physics_process(delta: float) -> int:
+func _physics_process(delta: float) -> void:
 	# Add gravity
 	if not is_on_floor():
 		velocity.y -= gravity * delta
@@ -36,7 +36,6 @@ func _physics_process(delta: float) -> int:
 		velocity.z = move_toward(velocity.z, 0, speed)
 
 	move_and_slide()
-	return 0
 
 func set_move_vector(dir: Vector3):
 	move_dir = dir
