@@ -109,17 +109,100 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/cc0_assets
-          key: unbound-cc0-glb-v1
+          key: unbound-cc0-glb-v2
 
       - name: Fetch Curated CC0 3D Models & Audio Tools
         run: |
-          mkdir -p /tmp/cc0_assets "$PROJECT_DIR/assets/cc0" "$PROJECT_DIR/audio"
-          if [ ! -f /tmp/cc0_assets/.ready ]; then
+          mkdir -p /tmp/cc0_assets "$PROJECT_DIR/assets/models" "$PROJECT_DIR/assets/cc0" "$PROJECT_DIR/audio"
+          if [ ! -f /tmp/cc0_assets/.ready_v2 ]; then
             curl -fsSL -o /tmp/cc0_assets/CesiumMan.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb" || true
             curl -fsSL -o /tmp/cc0_assets/Fox.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb" || true
             curl -fsSL -o /tmp/cc0_assets/BoxAnimated.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb" || true
-            touch /tmp/cc0_assets/.ready
+            curl -fsSL -o /tmp/cc0_assets/CesiumMilkTruck.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb" || true
+            curl -fsSL -o /tmp/cc0_assets/BrainStem.glb "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BrainStem/glTF-Binary/BrainStem.glb" || true
+            python3 - << 'PYEOF'
+          import json, os, shutil, struct
+          cdir = "/tmp/cc0_assets"
+          def write_box_glb(path, sx, sy, sz, rgba):
+              hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+              positions = [
+                  -hx,-hy, hz,  hx,-hy, hz,  hx, hy, hz, -hx, hy, hz,
+                   hx,-hy,-hz, -hx,-hy,-hz, -hx, hy,-hz,  hx, hy,-hz,
+                  -hx, hy, hz,  hx, hy, hz,  hx, hy,-hz, -hx, hy,-hz,
+                  -hx,-hy,-hz,  hx,-hy,-hz,  hx,-hy, hz, -hx,-hy, hz,
+                   hx,-hy, hz,  hx,-hy,-hz,  hx, hy,-hz,  hx, hy, hz,
+                  -hx,-hy,-hz, -hx,-hy, hz, -hx, hy, hz, -hx, hy,-hz
+              ]
+              normals = [
+                  0,0,1, 0,0,1, 0,0,1, 0,0,1,
+                  0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+                  0,1,0, 0,1,0, 0,1,0, 0,1,0,
+                  0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0,
+                  1,0,0, 1,0,0, 1,0,0, 1,0,0,
+                  -1,0,0, -1,0,0, -1,0,0, -1,0,0
+              ]
+              indices = []
+              for f in range(6):
+                  b = f * 4
+                  indices.extend([b, b+1, b+2, b, b+2, b+3])
+              bin_data = struct.pack("<" + "f"*len(positions), *positions) + struct.pack("<" + "f"*len(normals), *normals) + struct.pack("<" + "H"*len(indices), *indices)
+              while len(bin_data) % 4 != 0:
+                  bin_data += b"\x00"
+              pos_len, nrm_len, idx_len = len(positions)*4, len(normals)*4, len(indices)*2
+              gltf = {
+                  "asset": {"version": "2.0", "generator": "UnboundForgeCC0"},
+                  "scene": 0,
+                  "scenes": [{"nodes": [0]}],
+                  "nodes": [{"mesh": 0, "translation": [0.0, hy, 0.0]}],
+                  "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 2, "material": 0}]}],
+                  "materials": [{"pbrMetallicRoughness": {"baseColorFactor": rgba, "metallicFactor": 0.25, "roughnessFactor": 0.65}}],
+                  "buffers": [{"byteLength": len(bin_data)}],
+                  "bufferViews": [
+                      {"buffer": 0, "byteOffset": 0, "byteLength": pos_len, "target": 34962},
+                      {"buffer": 0, "byteOffset": pos_len, "byteLength": nrm_len, "target": 34962},
+                      {"buffer": 0, "byteOffset": pos_len + nrm_len, "byteLength": idx_len, "target": 34963}
+                  ],
+                  "accessors": [
+                      {"bufferView": 0, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-hx,-hy,-hz], "max": [hx,hy,hz]},
+                      {"bufferView": 1, "componentType": 5126, "count": 24, "type": "VEC3"},
+                      {"bufferView": 2, "componentType": 5123, "count": 36, "type": "SCALAR"}
+                  ]
+              }
+              jbytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+              while len(jbytes) % 4 != 0:
+                  jbytes += b" "
+              total_len = 12 + 8 + len(jbytes) + 8 + len(bin_data)
+              with open(path, "wb") as out:
+                  out.write(struct.pack("<III", 0x46546C67, 2, total_len))
+                  out.write(struct.pack("<II", len(jbytes), 0x4E4F534A) + jbytes)
+                  out.write(struct.pack("<II", len(bin_data), 0x004E4942) + bin_data)
+
+          def alias_or_synth(dst_name, preferred_sources, size, rgba):
+              dst = os.path.join(cdir, dst_name)
+              if os.path.exists(dst) and os.path.getsize(dst) > 256:
+                  return
+              for s in preferred_sources:
+                  sp = os.path.join(cdir, s)
+                  if os.path.exists(sp) and os.path.getsize(sp) > 256:
+                      shutil.copy2(sp, dst)
+                      return
+              write_box_glb(dst, size[0], size[1], size[2], rgba)
+
+          alias_or_synth("character_human.glb", ["CesiumMan.glb", "BrainStem.glb"], (0.6, 1.75, 0.4, ), [0.85, 0.68, 0.32, 1.0])
+          alias_or_synth("enemy_monster.glb", ["BrainStem.glb", "Fox.glb", "CesiumMan.glb"], (0.8, 1.95, 0.55), [0.55, 0.14, 0.14, 1.0])
+          alias_or_synth("character_villager.glb", ["CesiumMan.glb", "Fox.glb"], (0.6, 1.65, 0.4), [0.35, 0.62, 0.88, 1.0])
+          alias_or_synth("car_sedan.glb", ["CesiumMilkTruck.glb"], (1.9, 1.35, 4.1), [0.82, 0.22, 0.22, 1.0])
+          alias_or_synth("crate_wood.glb", ["BoxAnimated.glb"], (1.0, 1.0, 1.0), [0.52, 0.36, 0.20, 1.0])
+          alias_or_synth("door_wood.glb", [], (1.05, 2.2, 0.10), [0.38, 0.24, 0.13, 1.0])
+          alias_or_synth("bed_hide.glb", [], (1.35, 0.65, 2.1), [0.36, 0.20, 0.18, 1.0])
+          alias_or_synth("wardrobe_hide.glb", [], (1.15, 2.15, 0.75), [0.30, 0.19, 0.11, 1.0])
+          alias_or_synth("flashlight.glb", [], (0.08, 0.08, 0.26), [0.85, 0.72, 0.25, 1.0])
+          alias_or_synth("key_gold.glb", [], (0.28, 0.06, 0.55), [0.95, 0.78, 0.18, 1.0])
+          alias_or_synth("coin_gold.glb", [], (0.35, 0.35, 0.06), [0.98, 0.82, 0.22, 1.0])
+          PYEOF
+            touch /tmp/cc0_assets/.ready_v2
           fi
+          cp -n /tmp/cc0_assets/*.glb "$PROJECT_DIR/assets/models/" 2>/dev/null || true
           cp -n /tmp/cc0_assets/*.glb "$PROJECT_DIR/assets/cc0/" 2>/dev/null || true
 
       - name: Synthesize Missing Voice Audio via Edge-TTS
