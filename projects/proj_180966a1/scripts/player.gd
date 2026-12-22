@@ -87,7 +87,7 @@ func _ready() -> void:
 	flashlight.spot_range = 17.5
 	flashlight.spot_angle = 30.0
 	flashlight.spot_angle_attenuation = 1.6
-	flashlight.shadow_enabled = true
+	flashlight.shadow_enabled = false
 	flashlight.shadow_bias = 0.04
 	flashlight.position = Vector3(-0.08, 0.08, -0.06)
 	flashlight_pivot.add_child(flashlight)
