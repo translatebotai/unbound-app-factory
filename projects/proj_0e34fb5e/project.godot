@@ -1,0 +1,33 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; V 4.3 - Unbound Forge Studio Godot 4 Android Release Build
+
+[application]
+
+config/name="Temple Coin Collector"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "Forward Plus")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1080
+window/size/viewport_height=1920
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[input]
+
+move_forward={ "deadzone": 0.2, "events": [] }
+move_back={ "deadzone": 0.2, "events": [] }
+move_left={ "deadzone": 0.2, "events": [] }
+move_right={ "deadzone": 0.2, "events": [] }
+jump={ "deadzone": 0.2, "events": [] }
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
