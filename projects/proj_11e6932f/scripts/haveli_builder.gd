@@ -1,65 +1,53 @@
 class_name HaveliBuilder
-extends Node
+extends RefCounted
 
-## Procedural architectural builder for the haunted haveli.
-## Constructs rooms, doorways, furniture, candles, paintings,
-## hiding almirahs, electrical fuses, the fuse box, and the exit key.
-
-const WALL_HEIGHT: float = 3.8
-const WALL_THICK: float = 0.3
 const HALF_W: float = 12.0
 const HALF_D: float = 10.0
-const DOOR_W: float = 1.5
-const DOOR_H: float = 2.45
+const WALL_HEIGHT: float = 4.0
+const WALL_THICK: float = 0.3
+const DOOR_W: float = 1.4
+const DOOR_H: float = 2.5
 const EXIT_DOOR_W: float = 1.8
-const EXIT_DOOR_H: float = 2.6
-
-const INTERACTABLE_SCRIPT_PATH: String = "res://scripts/interactable.gd"
+const EXIT_DOOR_H: float = 2.7
 
 var _root: Node3D
-var _interactable_script: Script
 
-# Shared PBR materials
+var exit_door_node: Node3D
+var fuse_box_node: Node3D
+var fuse_nodes: Array[Node3D] = []
+var doors: Array[Node3D] = []
+var hiding_spots: Array[Node3D] = []
+var candle_lights: Array[OmniLight3D] = []
+var candle_base_energies: Array[float] = []
+var patrol_waypoints: Array[Vector3] = []
+
 var _mat_wall: StandardMaterial3D
 var _mat_floor: StandardMaterial3D
 var _mat_ceiling: StandardMaterial3D
-var _mat_wood: StandardMaterial3D
 var _mat_trim: StandardMaterial3D
+var _mat_wood: StandardMaterial3D
+var _mat_door: StandardMaterial3D
 var _mat_stone: StandardMaterial3D
 var _mat_carpet: StandardMaterial3D
 var _mat_velvet: StandardMaterial3D
+var _mat_metal: StandardMaterial3D
 var _mat_brass: StandardMaterial3D
-var _mat_iron: StandardMaterial3D
 var _mat_wax: StandardMaterial3D
 var _mat_flame: StandardMaterial3D
 var _mat_fuse_glow: StandardMaterial3D
-var _mat_key_gold: StandardMaterial3D
-var _mat_fuse_box: StandardMaterial3D
-var _mat_painting_normal: StandardMaterial3D
-var _mat_painting_creepy: StandardMaterial3D
-
-# References gathered during build for game logic
-var candle_lights: Array[OmniLight3D] = []
-var doors: Array[Node3D] = []
-var hide_spots: Array[Node3D] = []
-var interactables: Array[Node3D] = []
-var fuse_box_node: Node3D
-var exit_door_node: Node3D
-var patrol_waypoints: Array[Vector3] = []
+var _mat_indicator_red: StandardMaterial3D
+var _mat_indicator_green: StandardMaterial3D
+var _mat_book_mats: Array[StandardMaterial3D] = []
 
 
-func build(root: Node3D) -> Dictionary:
+func build(root: Node3D) -> void:
 	_root = root
-	candle_lights.clear()
+	fuse_nodes.clear()
 	doors.clear()
-	hide_spots.clear()
-	interactables.clear()
+	hiding_spots.clear()
+	candle_lights.clear()
+	candle_base_energies.clear()
 	patrol_waypoints.clear()
-	fuse_box_node = null
-	exit_door_node = null
-
-	if ResourceLoader.exists(INTERACTABLE_SCRIPT_PATH):
-		_interactable_script = load(INTERACTABLE_SCRIPT_PATH) as Script
 
 	_init_materials()
 	_build_shell()
@@ -72,141 +60,217 @@ func build(root: Node3D) -> Dictionary:
 	_build_objectives_and_hiding()
 	_init_patrol_waypoints()
 
-	return {
-		"candles": candle_lights,
-		"doors": doors,
-		"hide_spots": hide_spots,
-		"interactables": interactables,
-		"fuse_box": fuse_box_node,
-		"exit_door": exit_door_node,
-		"patrol_waypoints": patrol_waypoints,
-	}
-
-
-func get_patrol_waypoints() -> Array[Vector3]:
-	return patrol_waypoints
-
 
 func _init_materials() -> void:
-	_mat_wall = _make_textured_mat(Color(0.32, 0.28, 0.23), 0.92, 0.02, _gen_plaster_texture())
-	_mat_floor = _make_textured_mat(Color(0.20, 0.14, 0.10), 0.72, 0.06, _gen_tile_texture())
-	_mat_ceiling = _make_mat(Color(0.14, 0.11, 0.09), 0.95, 0.0)
-	_mat_wood = _make_textured_mat(Color(0.26, 0.16, 0.09), 0.65, 0.05, _gen_wood_texture())
-	_mat_trim = _make_mat(Color(0.15, 0.09, 0.05), 0.58, 0.08)
-	_mat_stone = _make_textured_mat(Color(0.28, 0.27, 0.26), 0.88, 0.04, _gen_plaster_texture())
-	_mat_carpet = _make_textured_mat(Color(0.34, 0.09, 0.08), 0.96, 0.0, _gen_carpet_texture(Color(0.34, 0.09, 0.08), Color(0.55, 0.40, 0.18)))
-	_mat_velvet = _make_textured_mat(Color(0.18, 0.06, 0.12), 0.94, 0.0, _gen_carpet_texture(Color(0.18, 0.06, 0.12), Color(0.42, 0.30, 0.16)))
-	_mat_brass = _make_mat(Color(0.68, 0.52, 0.22), 0.32, 0.85)
-	_mat_iron = _make_mat(Color(0.14, 0.14, 0.15), 0.48, 0.82)
-	_mat_wax = _make_mat(Color(0.86, 0.79, 0.64), 0.62, 0.0)
-	_mat_fuse_box = _make_mat(Color(0.20, 0.23, 0.22), 0.55, 0.65)
+	_mat_wall = StandardMaterial3D.new()
+	_mat_wall.albedo_texture = _make_plaster_texture()
+	_mat_wall.roughness = 0.92
+	_mat_wall.uv1_scale = Vector3(3.0, 1.5, 1.0)
 
-	_mat_flame = _make_mat(Color(1.0, 0.72, 0.25), 0.2, 0.0)
+	_mat_floor = StandardMaterial3D.new()
+	_mat_floor.albedo_texture = _make_tile_texture()
+	_mat_floor.roughness = 0.78
+	_mat_floor.uv1_scale = Vector3(8.0, 7.0, 1.0)
+
+	_mat_ceiling = StandardMaterial3D.new()
+	_mat_ceiling.albedo_texture = _make_wood_texture(Color(0.18, 0.12, 0.08), Color(0.09, 0.06, 0.04))
+	_mat_ceiling.roughness = 0.88
+	_mat_ceiling.uv1_scale = Vector3(6.0, 5.0, 1.0)
+
+	_mat_trim = StandardMaterial3D.new()
+	_mat_trim.albedo_texture = _make_wood_texture(Color(0.16, 0.10, 0.06), Color(0.07, 0.04, 0.02))
+	_mat_trim.roughness = 0.72
+
+	_mat_wood = StandardMaterial3D.new()
+	_mat_wood.albedo_texture = _make_wood_texture(Color(0.29, 0.18, 0.10), Color(0.16, 0.09, 0.05))
+	_mat_wood.roughness = 0.68
+
+	_mat_door = StandardMaterial3D.new()
+	_mat_door.albedo_texture = _make_wood_texture(Color(0.22, 0.12, 0.07), Color(0.10, 0.05, 0.03))
+	_mat_door.roughness = 0.62
+
+	_mat_stone = StandardMaterial3D.new()
+	_mat_stone.albedo_texture = _make_stone_texture()
+	_mat_stone.roughness = 0.9
+
+	_mat_carpet = StandardMaterial3D.new()
+	_mat_carpet.albedo_texture = _make_carpet_texture(Color(0.38, 0.09, 0.08), Color(0.68, 0.50, 0.22))
+	_mat_carpet.roughness = 0.96
+
+	_mat_velvet = StandardMaterial3D.new()
+	_mat_velvet.albedo_texture = _make_carpet_texture(Color(0.11, 0.18, 0.17), Color(0.58, 0.46, 0.24))
+	_mat_velvet.roughness = 0.94
+
+	_mat_metal = StandardMaterial3D.new()
+	_mat_metal.albedo_color = Color(0.18, 0.18, 0.19)
+	_mat_metal.metallic = 0.85
+	_mat_metal.roughness = 0.42
+
+	_mat_brass = StandardMaterial3D.new()
+	_mat_brass.albedo_color = Color(0.68, 0.52, 0.22)
+	_mat_brass.metallic = 0.82
+	_mat_brass.roughness = 0.34
+
+	_mat_wax = StandardMaterial3D.new()
+	_mat_wax.albedo_color = Color(0.84, 0.78, 0.64)
+	_mat_wax.roughness = 0.55
+
+	_mat_flame = StandardMaterial3D.new()
+	_mat_flame.albedo_color = Color(1.0, 0.76, 0.30)
 	_mat_flame.emission_enabled = true
-	_mat_flame.emission = Color(1.0, 0.58, 0.14)
+	_mat_flame.emission = Color(1.0, 0.62, 0.18)
 	_mat_flame.emission_energy_multiplier = 4.2
+	_mat_flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	_mat_fuse_glow = _make_mat(Color(0.35, 0.85, 0.95), 0.25, 0.2)
+	_mat_fuse_glow = StandardMaterial3D.new()
+	_mat_fuse_glow.albedo_color = Color(0.88, 0.92, 0.65)
 	_mat_fuse_glow.emission_enabled = true
-	_mat_fuse_glow.emission = Color(0.25, 0.78, 1.0)
-	_mat_fuse_glow.emission_energy_multiplier = 2.6
+	_mat_fuse_glow.emission = Color(0.95, 0.78, 0.25)
+	_mat_fuse_glow.emission_energy_multiplier = 1.6
+	_mat_fuse_glow.roughness = 0.3
 
-	_mat_key_gold = _make_mat(Color(0.95, 0.76, 0.22), 0.24, 0.92)
-	_mat_key_gold.emission_enabled = true
-	_mat_key_gold.emission = Color(0.85, 0.62, 0.12)
-	_mat_key_gold.emission_energy_multiplier = 0.85
+	_mat_indicator_red = StandardMaterial3D.new()
+	_mat_indicator_red.albedo_color = Color(0.9, 0.12, 0.1)
+	_mat_indicator_red.emission_enabled = true
+	_mat_indicator_red.emission = Color(0.95, 0.12, 0.08)
+	_mat_indicator_red.emission_energy_multiplier = 2.4
 
-	_mat_painting_normal = _make_textured_mat(Color(1.0, 1.0, 1.0), 0.78, 0.0, _gen_painting_texture(false))
-	_mat_painting_creepy = _make_textured_mat(Color(1.0, 1.0, 1.0), 0.78, 0.0, _gen_painting_texture(true))
+	_mat_indicator_green = StandardMaterial3D.new()
+	_mat_indicator_green.albedo_color = Color(0.16, 0.85, 0.32)
+	_mat_indicator_green.emission_enabled = true
+	_mat_indicator_green.emission = Color(0.18, 0.95, 0.36)
+	_mat_indicator_green.emission_energy_multiplier = 2.4
+
+	_mat_book_mats.clear()
+	var book_colors: Array[Color] = [
+		Color(0.36, 0.11, 0.10),
+		Color(0.14, 0.22, 0.15),
+		Color(0.15, 0.16, 0.28),
+		Color(0.38, 0.27, 0.14),
+		Color(0.28, 0.16, 0.24),
+	]
+	for bc: Color in book_colors:
+		var bm := StandardMaterial3D.new()
+		bm.albedo_color = bc
+		bm.roughness = 0.85
+		_mat_book_mats.append(bm)
 
 
-func _make_mat(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = roughness
-	mat.metallic = metallic
-	return mat
-
-
-func _make_textured_mat(color: Color, roughness: float, metallic: float, tex: Texture2D) -> StandardMaterial3D:
-	var mat := _make_mat(color, roughness, metallic)
-	mat.albedo_texture = tex
-	mat.uv1_triplanar = false
-	return mat
-
-
-func _gen_plaster_texture() -> ImageTexture:
-	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4101
-	for y in range(128):
-		for x in range(128):
-			var n: float = rng.randf_range(-0.07, 0.07)
-			var streak: float = sin(float(x) * 0.09) * 0.02 + cos(float(y) * 0.07) * 0.03
-			var stain: float = 0.0
-			if y > 96:
-				stain = -float(y - 96) / 32.0 * 0.16
-			var v: float = clampf(0.86 + n + streak + stain, 0.45, 1.0)
-			img.set_pixel(x, y, Color(v, v * 0.97, v * 0.92, 1.0))
+func _make_plaster_texture() -> ImageTexture:
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		var damp: float = clampf((float(y) - 76.0) / 52.0, 0.0, 1.0)
+		for x in range(w):
+			var n1: float = sin(float(x) * 0.17 + float(y) * 0.11) * 0.5 + 0.5
+			var n2: float = sin(float(x) * 0.43 - float(y) * 0.29) * 0.5 + 0.5
+			var grain: float = (n1 * 0.6 + n2 * 0.4) * 0.08
+			var base_r: float = 0.44 + grain - damp * 0.14
+			var base_g: float = 0.38 + grain - damp * 0.13
+			var base_b: float = 0.30 + grain * 0.8 - damp * 0.11
+			img.set_pixel(x, y, Color(clampf(base_r, 0.0, 1.0), clampf(base_g, 0.0, 1.0), clampf(base_b, 0.0, 1.0)))
 	return ImageTexture.create_from_image(img)
 
 
-func _gen_wood_texture() -> ImageTexture:
-	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5102
-	for y in range(128):
-		for x in range(128):
-			var grain: float = sin(float(x) * 0.18 + sin(float(y) * 0.06) * 2.4) * 0.08
-			var plank: float = -0.14 if (x % 32 == 0) else 0.0
-			var noise: float = rng.randf_range(-0.03, 0.03)
-			var v: float = clampf(0.85 + grain + plank + noise, 0.38, 1.0)
-			img.set_pixel(x, y, Color(v, v * 0.88, v * 0.78, 1.0))
-	return ImageTexture.create_from_image(img)
-
-
-func _gen_tile_texture() -> ImageTexture:
-	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 6103
-	for y in range(128):
-		for x in range(128):
-			var tx: int = x / 32
-			var ty: int = y / 32
-			var grout: bool = (x % 32 < 2) or (y % 32 < 2)
-			var checker: float = 0.92 if ((tx + ty) % 2 == 0) else 0.74
-			var v: float = 0.32 if grout else clampf(checker + rng.randf_range(-0.05, 0.05), 0.4, 1.0)
-			img.set_pixel(x, y, Color(v, v * 0.94, v * 0.88, 1.0))
-	return ImageTexture.create_from_image(img)
-
-
-func _gen_carpet_texture(base_col: Color, gold_col: Color) -> ImageTexture:
-	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	for y in range(128):
-		for x in range(128):
-			var border_dist: int = mini(mini(x, 127 - x), mini(y, 127 - y))
-			var col: Color = base_col
-			if border_dist >= 6 and border_dist <= 10:
-				col = gold_col
-			elif border_dist >= 16 and border_dist <= 18:
-				col = gold_col.darkened(0.15)
-			else:
-				var dx: int = absi(x - 64)
-				var dy: int = absi(y - 64)
-				if dx + dy == 28 or dx + dy == 20 or (dx < 8 and dy < 8 and (dx + dy) % 4 == 0):
-					col = gold_col.darkened(0.1)
+func _make_wood_texture(base_col: Color, dark_col: Color) -> ImageTexture:
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		var plank_edge: bool = (y % 32 == 0) or (y % 32 == 1)
+		for x in range(w):
+			var streak: float = sin(float(y) * 0.55 + sin(float(x) * 0.09) * 2.2) * 0.5 + 0.5
+			var fine: float = sin(float(y) * 1.9 + float(x) * 0.05) * 0.5 + 0.5
+			var t: float = streak * 0.7 + fine * 0.3
+			var col: Color = base_col.lerp(dark_col, t * 0.65)
+			if plank_edge:
+				col = dark_col.darkened(0.35)
 			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
 
 
-func _gen_painting_texture(creepy: bool) -> ImageTexture:
-	var img := Image.create(96, 128, false, Image.FORMAT_RGBA8)
-	for y in range(128):
-		for x in range(96):
-			var bg: Color = Color(0.08, 0.06, 0.06) if creepy else Color(0.10, 0.11, 0.12)
-			var fx: float = (float(x) - 48.0) / 22.0
-			var fy: float = (float(y) - 46.0) / 28.0
-			var head_d: float = fx * fx + fy * fy
+func _make_tile_texture() -> ImageTexture:
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			var tx: int = x / 64
+			var ty: int = y / 64
+			var lx: int = x % 64
+			var ly: int = y % 64
+			var is_grout: bool = (lx < 2 or ly < 2 or lx > 62 or ly > 62)
+			if is_grout:
+				img.set_pixel(x, y, Color(0.11, 0.09, 0.08))
+			else:
+				var checker: bool = ((tx + ty) % 2) == 0
+				var grit: float = (sin(float(x) * 0.27 + float(y) * 0.31) * 0.5 + 0.5) * 0.06
+				var col: Color
+				if checker:
+					col = Color(0.28 + grit, 0.25 + grit, 0.21 + grit)
+				else:
+					col = Color(0.19 + grit, 0.16 + grit, 0.13 + grit)
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+func _make_stone_texture() -> ImageTexture:
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		var row: int = y / 32
+		var offset: int = (row % 2) * 32
+		for x in range(w):
+			var bx: int = (x + offset) % 64
+			var by: int = y % 32
+			var mortar: bool = (bx < 2 or by < 2)
+			if mortar:
+				img.set_pixel(x, y, Color(0.14, 0.13, 0.11))
+			else:
+				var rough: float = (sin(float(x) * 0.38 + float(y) * 0.41) * 0.5 + 0.5) * 0.08
+				var tone: float = 0.28 + rough + float((row * 3 + ((x + offset) / 64)) % 3) * 0.02
+				img.set_pixel(x, y, Color(tone, tone * 0.94, tone * 0.85))
+	return ImageTexture.create_from_image(img)
+
+
+func _make_carpet_texture(base_col: Color, accent_col: Color) -> ImageTexture:
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			var border: bool = (x < 10 or x >= w - 10 or y < 10 or y >= h - 10)
+			var inner_border: bool = (x >= 16 and x < 20) or (x >= w - 20 and x < w - 16) or (y >= 16 and y < 20) or (y >= h - 20 and y < h - 16)
+			var dx: float = absf(float(x) - 64.0)
+			var dy: float = absf(float(y) - 64.0)
+			var diamond: float = dx + dy
+			var weave: float = (sin(float(x) * 1.4) * cos(float(y) * 1.4)) * 0.03
+			var col: Color = base_col
+			if border:
+				col = base_col.darkened(0.32)
+			elif inner_border:
+				col = accent_col
+			elif diamond < 28.0 and diamond > 22.0:
+				col = accent_col
+			elif diamond < 12.0:
+				col = accent_col.darkened(0.18)
+			elif ((x / 16) + (y / 16)) % 2 == 0 and dx > 28.0 and dy > 28.0:
+				col = base_col.lightened(0.08)
+			col = Color(clampf(col.r + weave, 0.0, 1.0), clampf(col.g + weave, 0.0, 1.0), clampf(col.b + weave, 0.0, 1.0))
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+func _make_portrait_texture(creepy: bool) -> ImageTexture:
+	var w := 96
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var bg := Color(0.08, 0.05, 0.05) if creepy else Color(0.11, 0.09, 0.07)
+	for y in range(h):
+		for x in range(w):
+			var head_d: float = ((float(x) - 48.0) / 18.0) * ((float(x) - 48.0) / 18.0) + ((float(y) - 46.0) / 24.0) * ((float(y) - 46.0) / 24.0)
 			var body_d: float = ((float(x) - 48.0) / 34.0) * ((float(x) - 48.0) / 34.0) + ((float(y) - 108.0) / 38.0) * ((float(y) - 108.0) / 38.0)
 			var col: Color = bg
 			if body_d < 1.0:
@@ -370,19 +434,4 @@ func _build_kitchen() -> void:
 	# Countertops along north wall
 	_add_solid_box(kitchen, "CounterNorth", Vector3(7.4, 0.46, -9.3), Vector3(4.2, 0.92, 0.95), _mat_wood)
 	_add_visual_box(kitchen, "CounterTop", Vector3(7.4, 0.94, -9.3), Vector3(4.3, 0.06, 1.0), _mat_stone)
-	_add_candle(kitchen, "KitchenCandle", Vector3(6.3, 0.97, -9.3), true, 1.25)
-
-	# Stacked wooden storage crates
-	_add_crate(kitchen, "CrateA", Vector3(6.0, 0.0, -2.0), Vector3(0.9, 0.9, 0.9))
-	_add_crate(kitchen, "CrateB", Vector3(7.1, 0.0, -1.8), Vector3(0.75, 0.75, 0.75))
-	_add_crate(kitchen, "CrateC", Vector3(6.15, 0.9, -2.0), Vector3(0.65, 0.65, 0.65))
-	_add_crate(kitchen, "CrateD", Vector3(10.9, 0.0, -1.6), Vector3(0.85, 0.85, 0.85))
-
-
-func _build_courtyard() -> void:
-	var courtyard := Node3D.new()
-	courtyard.name = "CourtyardGallery"
-	_root.add_child(courtyard)
-
-	_add_visual_box(courtyard, "CourtyardCarpet", Vector3(0.0, 0.01, -7.2), Vector3(4.8, 0.02, 4.4), _mat_velvet)
-	_add_pillar(courtyard, "AltarPillarW", Vector3(-2.6, 0.0, -8
+	_add_candle(
