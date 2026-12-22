@@ -1,240 +1,240 @@
 extends Node3D
 
-const MOUSE_SENSITIVITY: float = 0.0024
-const TOUCH_LOOK_SENS: float = 0.0042
 const MOVE_SPEED: float = 4.2
+const SPRINT_SPEED: float = 6.6
 const CROUCH_SPEED: float = 2.2
-const SPRINT_SPEED: float = 6.2
 const GRAVITY: float = 18.0
-const HEAD_HEIGHT_STAND: float = 1.66
-const HEAD_HEIGHT_CROUCH: float = 1.02
+const HEAD_HEIGHT_STAND: float = 1.62
+const HEAD_HEIGHT_CROUCH: float = 0.98
 const INTERACT_RANGE: float = 3.2
+const MOUSE_SENSITIVITY: float = 0.0026
+const TOUCH_LOOK_SENSITIVITY: float = 0.0052
+const MIN_PITCH: float = -1.25
+const MAX_PITCH: float = 1.25
 const AMBIENT_VOICE_MIN: float = 16.0
-const AMBIENT_VOICE_MAX: float = 32.0
+const AMBIENT_VOICE_MAX: float = 30.0
 
-var _world_root: Node3D = null
-var _player: CharacterBody3D = null
-var _player_collider: CollisionShape3D = null
-var _head: Node3D = null
-var _camera: Camera3D = null
-var _lantern: SpotLight3D = null
-var _lantern_fill: OmniLight3D = null
+const HAVELI_BUILDER_PATH: String = "res://scripts/haveli_builder.gd"
+const TTS_MANIFEST_PATH: String = "res://audio/tts_manifest.json"
 
-var _hud_layer: CanvasLayer = null
-var _objective_label: Label = null
-var _inventory_label: Label = null
-var _prompt_label: Label = null
-var _toast_label: Label = null
-var _hide_overlay: ColorRect = null
-var _crosshair: ColorRect = null
-var _touch_controls: Control = null
-var _title_overlay: Control = null
-var _end_overlay: Control = null
-var _end_title: Label = null
-var _end_body: Label = null
+var _world_root: Node3D
+var _haveli_builder: Node
+var _player: CharacterBody3D
+var _player_collider: CollisionShape3D
+var _head: Node3D
+var _camera: Camera3D
+var _lantern: OmniLight3D
+var _lantern_fill: OmniLight3D
+var _voice_player: AudioStreamPlayer
 
-var _voice_player: AudioStreamPlayer = null
-var _voice_lines: Array[Dictionary] = []
-var _voice_index: int = 0
-var _voice_timer: float = 8.0
+var _hud_layer: CanvasLayer
+var _objective_label: Label
+var _prompt_label: Label
+var _toast_label: Label
+var _crosshair: ColorRect
+var _hide_overlay: Control
+var _start_overlay: Control
+var _end_overlay: Control
+var _end_title_label: Label
+var _end_body_label: Label
+var _touch_controls: Control
 
 var _game_started: bool = false
 var _game_over: bool = false
-var _lantern_on: bool = true
-var _is_crouching: bool = false
 var _is_hiding: bool = false
-var _pre_hide_transform: Transform3D = Transform3D.IDENTITY
+var _is_crouching: bool = false
+var _lantern_on: bool = true
+var _gate_unlocked: bool = false
+var _use_touch: bool = false
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
-var _look_touch_id: int = -1
-var _held_dirs: Dictionary = {}
-
 var _head_bob_t: float = 0.0
 var _flicker_t: float = 0.0
 var _toast_timer: float = 0.0
+var _voice_timer: float = 8.0
+var _ambient_voice_index: int = 0
 
-var _current_target: Node3D = null
+var _held_dirs: Dictionary = {}
+var _look_touch_id: int = -1
+var _current_target: Node3D
+var _pre_hide_transform: Transform3D = Transform3D.IDENTITY
+var _spawn_position: Vector3 = Vector3(0.0, 0.2, 8.0)
+var _spawn_yaw: float = 0.0
+
 var _collected_items: Dictionary = {}
 var _read_clues: Dictionary = {}
-var _relics_found: int = 0
-var _relics_required: int = 3
 var _keys_found: int = 0
 var _keys_in_world: int = 0
+var _relics_found: int = 0
+var _relics_required: int = 0
 var _clues_found: int = 0
-var _gate_unlocked: bool = false
+var _clues_in_world: int = 0
+
+var _voice_lines: Array[Dictionary] = []
 
 func _ready() -> void:
 	randomize()
-	_build_environment()
+	_use_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	_build_world()
 	_build_player()
-	_apply_spawn_marker()
-	_scan_world_objectives()
 	_build_audio()
-	_build_hud()
-	_build_touch_controls()
-	_build_title_overlay()
-	_build_end_overlay()
+	_build_ui()
+	_reset_run_state(false)
 	_update_objective_text()
 	_capture_mouse(false)
 
-func _build_environment() -> void:
-	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.025, 0.02, 0.03, 1.0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.11, 0.09, 0.14, 1.0)
-	env.ambient_light_energy = 0.42
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.04, 0.032, 0.045, 1.0)
-	env.fog_density = 0.038
-
-	var we: WorldEnvironment = WorldEnvironment.new()
-	we.name = "WorldEnvironment"
-	we.environment = env
-	add_child(we)
-
-	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	moon.name = "MoonLight"
-	moon.light_color = Color(0.55, 0.62, 0.85, 1.0)
-	moon.light_energy = 0.35
-	moon.shadow_enabled = true
-	moon.rotation_degrees = Vector3(-48.0, 28.0, 0.0)
-	add_child(moon)
-
 func _build_world() -> void:
 	_world_root = Node3D.new()
-	_world_root.name = "HaveliWorld"
+	_world_root.name = "WorldRoot"
 	add_child(_world_root)
 
-	var built_with_script: bool = false
-	var builder_path: String = "res://scripts/haveli_builder.gd"
-	if ResourceLoader.exists(builder_path):
-		var script_res: Variant = load(builder_path)
-		if script_res is Script:
-			var inst: Variant = (script_res as Script).new()
-			if inst is Node:
-				var builder_node: Node = inst as Node
-				builder_node.name = "HaveliBuilder"
-				_world_root.add_child(builder_node)
-				if builder_node.get_child_count() == 0:
-					for m in ["build", "build_haveli", "generate"]:
-						if builder_node.has_method(m):
-							var argc: int = _get_method_arg_count(builder_node, m)
-							if argc == 0:
-								builder_node.call(m)
-							elif argc >= 1:
-								builder_node.call(m, _world_root)
-							built_with_script = true
-							break
-				else:
-					built_with_script = true
-				if not built_with_script and (_world_root.get_child_count() > 1 or builder_node.get_child_count() > 0):
-					built_with_script = true
-			elif inst is Object:
-				var builder_obj: Object = inst as Object
-				for m in ["build", "build_haveli", "generate"]:
-					if builder_obj.has_method(m):
-						var argc: int = _get_method_arg_count(builder_obj, m)
-						if argc == 0:
-							builder_obj.call(m)
-						elif argc >= 1:
-							builder_obj.call(m, _world_root)
-						built_with_script = true
-						break
+	if ResourceLoader.exists(HAVELI_BUILDER_PATH):
+		var builder_script: Resource = load(HAVELI_BUILDER_PATH)
+		if builder_script is GDScript:
+			var instance: Object = (builder_script as GDScript).new()
+			if instance is Node:
+				_haveli_builder = instance as Node
+				_haveli_builder.name = "HaveliBuilder"
+				_world_root.add_child(_haveli_builder)
+				_invoke_haveli_builder(_haveli_builder)
+			elif instance != null:
+				_invoke_haveli_builder(instance)
 
-	if not built_with_script or (_world_root.get_child_count() == 0):
-		_build_fallback_courtyard()
+	_ensure_world_environment()
+	_ensure_fallback_floor_if_empty()
+	_detect_spawn_transform()
 
-func _build_fallback_courtyard() -> void:
+func _invoke_haveli_builder(builder: Object) -> void:
+	var candidate_methods: Array[String] = ["build_haveli", "build", "generate", "build_world"]
+	for method_name in candidate_methods:
+		var arg_count: int = _get_method_arg_count(builder, method_name)
+		if arg_count == 0:
+			var result: Variant = builder.call(method_name)
+			_apply_builder_result(result)
+			return
+		elif arg_count == 1:
+			var result: Variant = builder.call(method_name, _world_root)
+			_apply_builder_result(result)
+			return
+		elif arg_count == 2:
+			var result: Variant = builder.call(method_name, _world_root, self)
+			_apply_builder_result(result)
+			return
+
+func _apply_builder_result(result: Variant) -> void:
+	if typeof(result) == TYPE_DICTIONARY:
+		var dict: Dictionary = result as Dictionary
+		if dict.has("spawn_position") and dict["spawn_position"] is Vector3:
+			_spawn_position = dict["spawn_position"] as Vector3
+		elif dict.has("player_spawn") and dict["player_spawn"] is Vector3:
+			_spawn_position = dict["player_spawn"] as Vector3
+		if dict.has("spawn_yaw") and (dict["spawn_yaw"] is float or dict["spawn_yaw"] is int):
+			_spawn_yaw = float(dict["spawn_yaw"])
+
+func _ensure_world_environment() -> void:
+	var has_env: bool = false
+	var has_sun: bool = false
+	for node in _world_root.find_children("*", "", true, false):
+		if node is WorldEnvironment:
+			has_env = true
+		elif node is DirectionalLight3D:
+			has_sun = true
+
+	if not has_env:
+		var world_env: WorldEnvironment = WorldEnvironment.new()
+		world_env.name = "WorldEnvironment"
+		var env: Environment = Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.03, 0.035, 0.055)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.14, 0.16, 0.24)
+		env.ambient_light_energy = 0.45
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.06, 0.065, 0.09)
+		env.fog_density = 0.028
+		world_env.environment = env
+		_world_root.add_child(world_env)
+
+	if not has_sun:
+		var moon: DirectionalLight3D = DirectionalLight3D.new()
+		moon.name = "MoonLight"
+		moon.light_color = Color(0.62, 0.72, 0.95)
+		moon.light_energy = 0.32
+		moon.shadow_enabled = true
+		moon.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
+		_world_root.add_child(moon)
+
+func _ensure_fallback_floor_if_empty() -> void:
+	var has_collider: bool = false
+	for node in _world_root.find_children("*", "CollisionShape3D", true, false):
+		has_collider = true
+		break
+
+	if has_collider:
+		return
+
 	var floor_body: StaticBody3D = StaticBody3D.new()
-	floor_body.name = "CourtyardFloor"
-	var floor_mesh: MeshInstance3D = MeshInstance3D.new()
-	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(24.0, 0.4, 24.0)
-	floor_mesh.mesh = box
-	var floor_mat: StandardMaterial3D = StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.18, 0.14, 0.12, 1.0)
-	floor_mat.roughness = 0.9
-	floor_mesh.material_override = floor_mat
-	floor_body.add_child(floor_mesh)
+	floor_body.name = "FallbackFloor"
 	var floor_col: CollisionShape3D = CollisionShape3D.new()
-	var floor_shape: BoxShape3D = BoxShape3D.new()
-	floor_shape.size = box.size
-	floor_col.shape = floor_shape
+	var box_shape: BoxShape3D = BoxShape3D.new()
+	box_shape.size = Vector3(40.0, 0.4, 40.0)
+	floor_col.shape = box_shape
+	floor_col.position = Vector3(0.0, -0.2, 0.0)
 	floor_body.add_child(floor_col)
-	floor_body.position = Vector3(0.0, -0.2, 0.0)
+
+	var floor_mesh: MeshInstance3D = MeshInstance3D.new()
+	var box_mesh: BoxMesh = BoxMesh.new()
+	box_mesh.size = Vector3(40.0, 0.4, 40.0)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.14, 0.12)
+	mat.roughness = 0.92
+	box_mesh.material = mat
+	floor_mesh.mesh = box_mesh
+	floor_mesh.position = Vector3(0.0, -0.2, 0.0)
+	floor_body.add_child(floor_mesh)
 	_world_root.add_child(floor_body)
 
-	var wall_mat: StandardMaterial3D = StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.28, 0.21, 0.16, 1.0)
-	wall_mat.roughness = 0.85
+func _detect_spawn_transform() -> void:
+	var spawn_nodes: Array[Node] = get_tree().get_nodes_in_group("player_spawn")
+	if not spawn_nodes.is_empty() and spawn_nodes[0] is Node3D:
+		var sn: Node3D = spawn_nodes[0] as Node3D
+		_spawn_position = sn.global_position
+		_spawn_yaw = sn.global_rotation.y
+		return
 
-	var wall_specs: Array[Dictionary] = [
-		{"pos": Vector3(0.0, 2.5, -12.0), "size": Vector3(24.0, 5.0, 0.6)},
-		{"pos": Vector3(0.0, 2.5, 12.0), "size": Vector3(24.0, 5.0, 0.6)},
-		{"pos": Vector3(-12.0, 2.5, 0.0), "size": Vector3(0.6, 5.0, 24.0)},
-		{"pos": Vector3(12.0, 2.5, 0.0), "size": Vector3(0.6, 5.0, 24.0)}
-	]
-	for i in wall_specs.size():
-		var spec: Dictionary = wall_specs[i]
-		var w_body: StaticBody3D = StaticBody3D.new()
-		w_body.name = "CourtyardWall_%d" % i
-		w_body.position = spec["pos"]
-		var w_mesh: MeshInstance3D = MeshInstance3D.new()
-		var w_box: BoxMesh = BoxMesh.new()
-		w_box.size = spec["size"]
-		w_mesh.mesh = w_box
-		w_mesh.material_override = wall_mat
-		w_body.add_child(w_mesh)
-		var w_col: CollisionShape3D = CollisionShape3D.new()
-		var w_shape: BoxShape3D = BoxShape3D.new()
-		w_shape.size = w_box.size
-		w_col.shape = w_shape
-		w_body.add_child(w_col)
-		_world_root.add_child(w_body)
+	var named_spawn: Node = _world_root.find_child("PlayerSpawn", true, false)
+	if named_spawn is Node3D:
+		var nsn: Node3D = named_spawn as Node3D
+		_spawn_position = nsn.global_position
+		_spawn_yaw = nsn.global_rotation.y
+		return
 
-	_add_fallback_item("BrassKey", "key", Vector3(-6.0, 0.9, -4.0), Color(0.95, 0.78, 0.25, 1.0))
-	_add_fallback_item("SacredRelic", "relic", Vector3(6.0, 0.9, -5.0), Color(0.9, 0.38, 0.22, 1.0))
-	_add_fallback_item("OldDiaryClue", "clue", Vector3(0.0, 0.9, -2.0), Color(0.85, 0.8, 0.62, 1.0))
-	_add_fallback_item("WoodenAlmirah", "hide", Vector3(-9.0, 1.1, 3.0), Color(0.32, 0.2, 0.12, 1.0))
-	_add_fallback_item("MainGate", "exit", Vector3(0.0, 1.5, -11.3), Color(0.45, 0.28, 0.14, 1.0))
-
-func _add_fallback_item(item_name: String, kind: String, pos: Vector3, col: Color) -> void:
-	var node: MeshInstance3D = MeshInstance3D.new()
-	node.name = item_name
-	node.position = pos
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(1.8, 2.8, 0.4) if kind == "exit" else (Vector3(1.2, 2.2, 0.9) if kind == "hide" else Vector3(0.42, 0.42, 0.42))
-	node.mesh = bm
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = col
-	if kind == "key" or kind == "relic":
-		mat.emission_enabled = true
-		mat.emission = col
-		mat.emission_energy_multiplier = 0.6
-	node.material_override = mat
-	node.add_to_group("interactable")
-	node.set_meta("kind", kind)
-	if kind == "hide":
-		node.add_to_group("hiding_spot")
-	elif kind == "exit":
-		node.add_to_group("exit")
-	elif kind == "relic" or kind == "key":
-		node.add_to_group("pickup")
-	_world_root.add_child(node)
+	if _haveli_builder != null:
+		if "spawn_position" in _haveli_builder:
+			var sp: Variant = _haveli_builder.get("spawn_position")
+			if sp is Vector3:
+				_spawn_position = sp as Vector3
+		elif "player_spawn" in _haveli_builder:
+			var ps: Variant = _haveli_builder.get("player_spawn")
+			if ps is Vector3:
+				_spawn_position = ps as Vector3
+		if "spawn_yaw" in _haveli_builder:
+			var sy: Variant = _haveli_builder.get("spawn_yaw")
+			if sy is float or sy is int:
+				_spawn_yaw = float(sy)
 
 func _build_player() -> void:
 	_player = CharacterBody3D.new()
 	_player.name = "Player"
-	_player.position = Vector3(0.0, 0.2, 6.0)
+	_player.floor_snap_length = 0.25
 	add_child(_player)
 
 	_player_collider = CollisionShape3D.new()
+	_player_collider.name = "Collider"
 	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.36
+	cap.radius = 0.32
 	cap.height = 1.65
 	_player_collider.shape = cap
 	_player_collider.position = Vector3(0.0, 0.85, 0.0)
@@ -246,170 +246,186 @@ func _build_player() -> void:
 	_player.add_child(_head)
 
 	_camera = Camera3D.new()
-	_camera.name = "PlayerCamera"
+	_camera.name = "Camera"
+	_camera.current = true
 	_camera.fov = 72.0
 	_camera.near = 0.05
-	_camera.far = 140.0
-	_camera.current = true
+	_camera.far = 120.0
 	_head.add_child(_camera)
 
-	_lantern = SpotLight3D.new()
-	_lantern.name = "LanternSpot"
-	_lantern.light_color = Color(1.0, 0.8, 0.48, 1.0)
+	_lantern = OmniLight3D.new()
+	_lantern.name = "Lantern"
+	_lantern.light_color = Color(1.0, 0.78, 0.48)
 	_lantern.light_energy = 3.2
-	_lantern.spot_range = 18.0
-	_lantern.spot_angle = 42.0
-	_lantern.spot_attenuation = 1.3
+	_lantern.omni_range = 11.5
+	_lantern.omni_attenuation = 1.35
 	_lantern.shadow_enabled = true
-	_lantern.position = Vector3(0.18, -0.14, -0.12)
+	_lantern.position = Vector3(0.24, -0.18, -0.32)
 	_head.add_child(_lantern)
 
 	_lantern_fill = OmniLight3D.new()
 	_lantern_fill.name = "LanternFill"
-	_lantern_fill.light_color = Color(1.0, 0.72, 0.38, 1.0)
+	_lantern_fill.light_color = Color(1.0, 0.84, 0.62)
 	_lantern_fill.light_energy = 0.85
-	_lantern_fill.omni_range = 7.5
-	_lantern_fill.omni_attenuation = 1.6
-	_lantern_fill.position = Vector3(0.0, -0.1, -0.2)
+	_lantern_fill.omni_range = 5.0
+	_lantern_fill.omni_attenuation = 1.8
+	_lantern_fill.shadow_enabled = false
+	_lantern_fill.position = Vector3(-0.08, -0.05, -0.12)
 	_head.add_child(_lantern_fill)
-
-func _apply_spawn_marker() -> void:
-	if _player == null or _world_root == null:
-		return
-	var spawn_nodes: Array[Node] = get_tree().get_nodes_in_group("player_spawn")
-	var spawn_node: Node3D = null
-	if not spawn_nodes.is_empty() and spawn_nodes[0] is Node3D:
-		spawn_node = spawn_nodes[0] as Node3D
-	else:
-		for candidate_name in ["PlayerSpawn", "SpawnPoint", "Spawn"]:
-			var found: Node = _world_root.find_child(candidate_name, true, false)
-			if found is Node3D:
-				spawn_node = found as Node3D
-				break
-	if spawn_node != null:
-		_player.global_position = spawn_node.global_position + Vector3(0.0, 0.1, 0.0)
-		_yaw = spawn_node.global_rotation.y
-		_pitch = 0.0
-		_apply_look_rotation()
-
-func _scan_world_objectives() -> void:
-	var relic_count: int = 0
-	var key_count: int = 0
-	for node in _get_interactable_nodes():
-		var kind: String = _get_interact_kind(node)
-		if kind == "relic":
-			relic_count += 1
-		elif kind == "key":
-			key_count += 1
-	_keys_in_world = key_count
-	if relic_count > 0:
-		_relics_required = relic_count
-	else:
-		_relics_required = 0
 
 func _build_audio() -> void:
 	_voice_player = AudioStreamPlayer.new()
 	_voice_player.name = "VoicePlayer"
-	_voice_player.volume_db = -3.0
+	_voice_player.volume_db = -2.0
 	add_child(_voice_player)
 	_load_voice_manifest()
 
 func _load_voice_manifest() -> void:
 	_voice_lines.clear()
-	var path: String = "res://audio/tts_manifest.json"
-	if not FileAccess.file_exists(path):
+	if not FileAccess.file_exists(TTS_MANIFEST_PATH):
 		return
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if f == null:
+	var raw: String = FileAccess.get_file_as_string(TTS_MANIFEST_PATH)
+	if raw.strip_edges() == "":
 		return
-	var text: String = f.get_as_text()
-	f.close()
-	var parsed: Variant = JSON.parse_string(text)
-	if parsed is Array:
-		for item in parsed:
-			if item is Dictionary:
-				_voice_lines.append(item)
-	elif parsed is Dictionary:
-		var d: Dictionary = parsed as Dictionary
-		for key in ["lines", "entries", "clips", "voices", "items"]:
-			var val: Variant = d.get(key, null)
-			if val is Array:
-				for item in val:
-					if item is Dictionary:
-						_voice_lines.append(item)
-				break
-		if _voice_lines.is_empty():
-			for k in d.keys():
-				var entry: Variant = d[k]
-				if entry is Dictionary:
-					var copy_d: Dictionary = (entry as Dictionary).duplicate()
-					if not copy_d.has("id"):
-						copy_d["id"] = str(k)
-					_voice_lines.append(copy_d)
 
-func _build_hud() -> void:
+	var json: JSON = JSON.new()
+	var err: Error = json.parse(raw)
+	if err != OK:
+		return
+
+	var data: Variant = json.data
+	if data is Array:
+		for item in data as Array:
+			if item is Dictionary:
+				_register_voice_dict(item as Dictionary, "")
+	elif data is Dictionary:
+		var root_dict: Dictionary = data as Dictionary
+		var container_keys: Array[String] = ["lines", "clips", "entries", "voices", "items"]
+		var handled_container: bool = false
+		for ck in container_keys:
+			if root_dict.has(ck) and root_dict[ck] is Array:
+				for item in root_dict[ck] as Array:
+					if item is Dictionary:
+						_register_voice_dict(item as Dictionary, "")
+				handled_container = true
+				break
+			elif root_dict.has(ck) and root_dict[ck] is Dictionary:
+				var sub_dict: Dictionary = root_dict[ck] as Dictionary
+				for k in sub_dict.keys():
+					if sub_dict[k] is Dictionary:
+						_register_voice_dict(sub_dict[k] as Dictionary, str(k))
+				handled_container = true
+				break
+		if not handled_container:
+			for k in root_dict.keys():
+				var val: Variant = root_dict[k]
+				if val is Dictionary:
+					_register_voice_dict(val as Dictionary, str(k))
+				elif val is String:
+					_voice_lines.append({
+						"id": str(k).to_lower(),
+						"path": _resolve_audio_path(str(val)),
+						"text": "",
+						"ambient": str(k).to_lower().find("ambient") >= 0
+					})
+
+func _register_voice_dict(entry: Dictionary, fallback_id: String) -> void:
+	var id_val: String = str(entry.get("id", entry.get("key", entry.get("name", fallback_id)))).to_lower()
+	var category_val: String = str(entry.get("category", entry.get("tag", entry.get("trigger", "")))).to_lower()
+	var text_val: String = str(entry.get("text", entry.get("line", entry.get("subtitle", ""))))
+	var path_raw: String = str(entry.get("file", entry.get("path", entry.get("audio", entry.get("wav", entry.get("ogg", entry.get("mp3", "")))))))
+	var is_ambient: bool = bool(entry.get("ambient", false))
+	if not is_ambient:
+		is_ambient = (id_val.find("ambient") >= 0 or id_val.find("whisper") >= 0 or category_val.find("ambient") >= 0)
+
+	_voice_lines.append({
+		"id": id_val,
+		"category": category_val,
+		"path": _resolve_audio_path(path_raw),
+		"text": text_val,
+		"ambient": is_ambient
+	})
+
+func _resolve_audio_path(raw_path: String) -> String:
+	var cleaned: String = raw_path.strip_edges()
+	if cleaned == "":
+		return ""
+	if cleaned.begins_with("res://"):
+		return cleaned
+	if ResourceLoader.exists("res://audio/" + cleaned):
+		return "res://audio/" + cleaned
+	if ResourceLoader.exists("res://" + cleaned):
+		return "res://" + cleaned
+	return "res://audio/" + cleaned
+
+func _build_ui() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.name = "HUD"
 	add_child(_hud_layer)
 
 	_hide_overlay = ColorRect.new()
-	_hide_overlay.color = Color(0.01, 0.01, 0.015, 0.72)
+	_hide_overlay.name = "HideOverlay"
+	_hide_overlay.color = Color(0.01, 0.01, 0.015, 0.68)
 	_hide_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hide_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hide_overlay.visible = false
 	_hud_layer.add_child(_hide_overlay)
 
 	_crosshair = ColorRect.new()
-	_crosshair.color = Color(1.0, 0.9, 0.72, 0.75)
+	_crosshair.name = "Crosshair"
+	_crosshair.color = Color(1.0, 0.94, 0.82, 0.72)
 	_crosshair.size = Vector2(4.0, 4.0)
 	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	_crosshair.position = Vector2(-2.0, -2.0)
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_layer.add_child(_crosshair)
 
-	var top_panel: PanelContainer = PanelContainer.new()
-	top_panel.position = Vector2(18.0, 16.0)
-	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.04, 0.03, 0.72), Color(0.68, 0.5, 0.22, 0.7)))
-	_hud_layer.add_child(top_panel)
-
-	var top_vbox: VBoxContainer = VBoxContainer.new()
-	top_vbox.add_theme_constant_override("separation", 4)
-	top_panel.add_child(top_vbox)
-
 	_objective_label = Label.new()
-	_objective_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.58, 1.0))
-	_objective_label.add_theme_font_size_override("font_size", 15)
-	top_vbox.add_child(_objective_label)
-
-	_inventory_label = Label.new()
-	_inventory_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.68, 0.9))
-	_inventory_label.add_theme_font_size_override("font_size", 13)
-	top_vbox.add_child(_inventory_label)
+	_objective_label.name = "ObjectiveLabel"
+	_objective_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_objective_label.position = Vector2(22.0, 18.0)
+	_objective_label.size = Vector2(540.0, 72.0)
+	_objective_label.add_theme_font_size_override("font_size", 18)
+	_objective_label.add_theme_color_override("font_color", Color(0.95, 0.89, 0.74))
+	_objective_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	_objective_label.add_theme_constant_override("shadow_offset_x", 1)
+	_objective_label.add_theme_constant_override("shadow_offset_y", 2)
+	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_layer.add_child(_objective_label)
 
 	_prompt_label = Label.new()
+	_prompt_label.name = "PromptLabel"
+	_prompt_label.set_anchors_preset(Control.PRESET_CENTER)
+	_prompt_label.position = Vector2(-260.0, 34.0)
+	_prompt_label.size = Vector2(520.0, 40.0)
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_label.offset_left = -260.0
-	_prompt_label.offset_right = 260.0
-	_prompt_label.offset_top = -126.0
-	_prompt_label.offset_bottom = -92.0
-	_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68, 1.0))
-	_prompt_label.add_theme_font_size_override("font_size", 18)
-	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_label.add_theme_font_size_override("font_size", 20)
+	_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.70))
+	_prompt_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	_prompt_label.add_theme_constant_override("shadow_offset_x", 1)
+	_prompt_label.add_theme_constant_override("shadow_offset_y", 2)
 	_hud_layer.add_child(_prompt_label)
 
 	_toast_label = Label.new()
+	_toast_label.name = "ToastLabel"
+	_toast_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_toast_label.offset_left = 80.0
+	_toast_label.offset_right = -80.0
+	_toast_label.offset_top = -126.0
+	_toast_label.offset_bottom = -34.0
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_toast_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_toast_label.offset_left = -320.0
-	_toast_label.offset_right = 320.0
-	_toast_label.offset_top = -78.0
-	_toast_label.offset_bottom = -24.0
-	_toast_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.74, 0.96))
-	_toast_label.add_theme_font_size_override("font_size", 16)
-	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_label.add_theme_font_size_override("font_size", 19)
+	_toast_label.add_theme_color_override("font_color", Color(0.96, 0.93, 0.86))
+	_toast_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.92))
+	_toast_label.add_theme_constant_override("shadow_offset_x", 1)
+	_toast_label.add_theme_constant_override("shadow_offset_y", 2)
 	_hud_layer.add_child(_toast_label)
+
+	_build_touch_controls()
+	_build_start_overlay()
+	_build_end_overlay()
 
 func _build_touch_controls() -> void:
 	_touch_controls = Control.new()
@@ -421,320 +437,306 @@ func _build_touch_controls() -> void:
 
 	var dpad: Control = Control.new()
 	dpad.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	dpad.offset_left = 20.0
-	dpad.offset_top = -180.0
-	dpad.offset_right = 190.0
-	dpad.offset_bottom = -20.0
+	dpad.position = Vector2(24.0, -210.0)
+	dpad.size = Vector2(180.0, 180.0)
 	dpad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_touch_controls.add_child(dpad)
 
-	_add_dir_button(dpad, "▲", "forward", Vector2(56.0, 0.0))
-	_add_dir_button(dpad, "▼", "back", Vector2(56.0, 102.0))
-	_add_dir_button(dpad, "◀", "left", Vector2(0.0, 51.0))
-	_add_dir_button(dpad, "▶", "right", Vector2(112.0, 51.0))
+	_make_dir_button(dpad, "▲", "W", Vector2(60.0, 0.0))
+	_make_dir_button(dpad, "▼", "S", Vector2(60.0, 120.0))
+	_make_dir_button(dpad, "◄", "A", Vector2(0.0, 60.0))
+	_make_dir_button(dpad, "►", "D", Vector2(120.0, 60.0))
 
 	var actions: Control = Control.new()
 	actions.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	actions.offset_left = -210.0
-	actions.offset_top = -170.0
-	actions.offset_right = -20.0
-	actions.offset_bottom = -20.0
+	actions.position = Vector2(-210.0, -200.0)
+	actions.size = Vector2(186.0, 176.0)
 	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_touch_controls.add_child(actions)
 
-	_add_action_button(actions, "USE [E]", Vector2(90.0, 0.0), _try_interact)
-	_add_action_button(actions, "LIGHT [F]", Vector2(0.0, 62.0), _toggle_lantern)
-	_add_action_button(actions, "CROUCH [C]", Vector2(90.0, 62.0), _toggle_crouch)
+	var interact_btn: Button = _make_action_button(actions, "Use", Vector2(96.0, 96.0), Vector2(84.0, 64.0))
+	interact_btn.pressed.connect(_interact_with_target)
 
-func _add_dir_button(parent: Control, text_val: String, dir_key: String, pos: Vector2) -> void:
+	var crouch_btn: Button = _make_action_button(actions, "Crouch", Vector2(0.0, 96.0), Vector2(84.0, 64.0))
+	crouch_btn.pressed.connect(_toggle_crouch)
+
+	var lantern_btn: Button = _make_action_button(actions, "Light", Vector2(96.0, 16.0), Vector2(84.0, 64.0))
+	lantern_btn.pressed.connect(_toggle_lantern)
+
+func _make_dir_button(parent: Control, caption: String, dir_key: String, pos: Vector2) -> Button:
+	var btn: Button = _make_action_button(parent, caption, pos, Vector2(58.0, 58.0))
+	btn.button_down.connect(func() -> void: _set_touch_dir(dir_key, true))
+	btn.button_up.connect(func() -> void: _set_touch_dir(dir_key, false))
+	btn.mouse_exited.connect(func() -> void: _set_touch_dir(dir_key, false))
+	return btn
+
+func _make_action_button(parent: Control, caption: String, pos: Vector2, btn_size: Vector2) -> Button:
 	var btn: Button = Button.new()
-	btn.text = text_val
+	btn.text = caption
 	btn.position = pos
-	btn.size = Vector2(50.0, 48.0)
+	btn.size = btn_size
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.modulate = Color(1.0, 1.0, 1.0, 0.52)
-	btn.button_down.connect(func() -> void: _held_dirs[dir_key] = true)
-	btn.button_up.connect(func() -> void: _held_dirs[dir_key] = false)
+	btn.modulate = Color(1.0, 1.0, 1.0, 0.72)
 	parent.add_child(btn)
+	return btn
 
-func _add_action_button(parent: Control, text_val: String, pos: Vector2, callback: Callable) -> void:
-	var btn: Button = Button.new()
-	btn.text = text_val
-	btn.position = pos
-	btn.size = Vector2(92.0, 48.0)
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.modulate = Color(1.0, 1.0, 1.0, 0.62)
-	btn.pressed.connect(callback)
-	parent.add_child(btn)
+func _set_touch_dir(dir_key: String, pressed: bool) -> void:
+	_held_dirs[dir_key] = pressed
 
-func _build_title_overlay() -> void:
-	var bg: ColorRect = ColorRect.new()
-	bg.color = Color(0.02, 0.014, 0.02, 0.86)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_title_overlay = bg
-	_hud_layer.add_child(bg)
+func _build_start_overlay() -> void:
+	_start_overlay = ColorRect.new()
+	_start_overlay.name = "StartOverlay"
+	_start_overlay.color = Color(0.02, 0.02, 0.03, 0.78)
+	_start_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud_layer.add_child(_start_overlay)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
+	_start_overlay.add_child(center)
 
-	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(460.0, 0.0)
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.05, 0.035, 0.96), Color(0.84, 0.62, 0.24, 0.95)))
-	center.add_child(card)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.custom_minimum_size = Vector2(560.0, 0.0)
+	box.add_theme_constant_override("separation", 18)
+	center.add_child(box)
 
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	card.add_child(vbox)
+	var title: Label = Label.new()
+	title.text = "WHISPERS OF THE HAVELI"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_color_override("font_color", Color(0.96, 0.86, 0.62))
+	box.add_child(title)
 
-	var title_lbl: Label = Label.new()
-	title_lbl.text = "HAVELI"
-	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 1.0))
-	title_lbl.add_theme_font_size_override("font_size", 42)
-	vbox.add_child(title_lbl)
-
-	var desc_lbl: Label = Label.new()
-	desc_lbl.text = "Explore the abandoned mansion, gather the relics and key, hide inside almirahs, and unlatch the main gate.\n\nWASD: Move | Mouse: Look | E: Interact | F: Lantern | C: Crouch"
-	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_lbl.add_theme_color_override("font_color", Color(0.92, 0.86, 0.74, 0.95))
-	desc_lbl.add_theme_font_size_override("font_size", 15)
-	vbox.add_child(desc_lbl)
+	var desc: Label = Label.new()
+	desc.text = "Search the dark courtyard and chambers for clues, sacred relics, and the brass key.\nHide when the house stirs, then unbolt the main gate.\n\nWASD Move   •   Shift Sprint   •   C Crouch   •   F Lantern   •   E Interact"
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.add_theme_font_size_override("font_size", 18)
+	desc.add_theme_color_override("font_color", Color(0.88, 0.86, 0.80))
+	box.add_child(desc)
 
 	var start_btn: Button = Button.new()
-	start_btn.text = "ENTER HAVELI"
-	start_btn.custom_minimum_size = Vector2(210.0, 48.0)
+	start_btn.text = "ENTER THE HAVELI"
+	start_btn.custom_minimum_size = Vector2(240.0, 52.0)
 	start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	start_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.28, 0.14, 0.06, 1.0), Color(0.94, 0.72, 0.28, 1.0)))
-	start_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68, 1.0))
+	start_btn.add_theme_font_size_override("font_size", 20)
 	start_btn.pressed.connect(_start_game)
-	vbox.add_child(start_btn)
+	box.add_child(start_btn)
 
 func _build_end_overlay() -> void:
-	var bg: ColorRect = ColorRect.new()
-	bg.color = Color(0.02, 0.014, 0.02, 0.86)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.visible = false
-	_end_overlay = bg
-	_hud_layer.add_child(bg)
+	_end_overlay = ColorRect.new()
+	_end_overlay.name = "EndOverlay"
+	_end_overlay.color = Color(0.02, 0.02, 0.03, 0.84)
+	_end_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_overlay.visible = false
+	_hud_layer.add_child(_end_overlay)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
+	_end_overlay.add_child(center)
 
-	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(440.0, 0.0)
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.05, 0.035, 0.96), Color(0.84, 0.62, 0.24, 0.95)))
-	center.add_child(card)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.custom_minimum_size = Vector2(540.0, 0.0)
+	box.add_theme_constant_override("separation", 18)
+	center.add_child(box)
 
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	card.add_child(vbox)
+	_end_title_label = Label.new()
+	_end_title_label.text = "ESCAPED"
+	_end_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_title_label.add_theme_font_size_override("font_size", 38)
+	_end_title_label.add_theme_color_override("font_color", Color(0.96, 0.86, 0.62))
+	box.add_child(_end_title_label)
 
-	_end_title = Label.new()
-	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 1.0))
-	_end_title.add_theme_font_size_override("font_size", 32)
-	vbox.add_child(_end_title)
+	_end_body_label = Label.new()
+	_end_body_label.text = ""
+	_end_body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_body_label.add_theme_font_size_override("font_size", 18)
+	_end_body_label.add_theme_color_override("font_color", Color(0.88, 0.86, 0.80))
+	box.add_child(_end_body_label)
 
-	_end_body = Label.new()
-	_end_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_body.add_theme_color_override("font_color", Color(0.92, 0.86, 0.74, 0.95))
-	_end_body.add_theme_font_size_override("font_size", 16)
-	vbox.add_child(_end_body)
+	var retry_btn: Button = Button.new()
+	retry_btn.text = "PLAY AGAIN"
+	retry_btn.custom_minimum_size = Vector2(220.0, 50.0)
+	retry_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	retry_btn.add_theme_font_size_override("font_size", 20)
+	retry_btn.pressed.connect(_restart_game)
+	box.add_child(retry_btn)
 
-	var restart_btn: Button = Button.new()
-	restart_btn.text = "PLAY AGAIN"
-	restart_btn.custom_minimum_size = Vector2(200.0, 46.0)
-	restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	restart_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.26, 0.14, 0.06, 1.0), Color(0.92, 0.72, 0.28, 1.0)))
-	restart_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68, 1.0))
-	restart_btn.pressed.connect(_restart_game)
-	vbox.add_child(restart_btn)
+func _scan_interactables() -> void:
+	_keys_in_world = 0
+	_relics_required = 0
+	_clues_in_world = 0
+	for node in _get_interactable_nodes():
+		node.visible = true
+		var kind: String = _get_interact_kind(node)
+		match kind:
+			"key":
+				_keys_in_world += 1
+			"relic":
+				_relics_required += 1
+			"clue":
+				_clues_in_world += 1
 
-func _make_panel_style(bg: Color, border: Color) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = 2
-	sb.border_width_top = 2
-	sb.border_width_right = 2
-	sb.border_width_bottom = 2
-	sb.corner_radius_top_left = 8
-	sb.corner_radius_top_right = 8
-	sb.corner_radius_bottom_left = 8
-	sb.corner_radius_bottom_right = 8
-	sb.content_margin_left = 18.0
-	sb.content_margin_right = 18.0
-	sb.content_margin_top = 12.0
-	sb.content_margin_bottom = 12.0
-	return sb
-
-func _start_game() -> void:
-	_game_started = true
+func _reset_run_state(start_immediately: bool) -> void:
+	_game_started = start_immediately
 	_game_over = false
-	if _title_overlay != null:
-		_title_overlay.visible = false
+	_is_hiding = false
+	_is_crouching = false
+	_lantern_on = true
+	_gate_unlocked = false
+	_held_dirs.clear()
+	_look_touch_id = -1
+	_current_target = null
+	_collected_items.clear()
+	_read_clues.clear()
+	_keys_found = 0
+	_relics_found = 0
+	_clues_found = 0
+	_head_bob_t = 0.0
+	_toast_timer = 0.0
+	_voice_timer = randf_range(6.0, 12.0)
+
+	_scan_interactables()
+
+	if _player != null:
+		_player.global_position = _spawn_position
+		_player.velocity = Vector3.ZERO
+	_yaw = _spawn_yaw
+	_pitch = 0.0
+	_apply_look_rotation()
+
+	if _player_collider != null and _player_collider.shape is CapsuleShape3D:
+		var cap: CapsuleShape3D = _player_collider.shape as CapsuleShape3D
+		cap.height = 1.65
+		_player_collider.position.y = 0.85
+
+	if _hide_overlay != null:
+		_hide_overlay.visible = false
+	if _start_overlay != null:
+		_start_overlay.visible = not start_immediately
 	if _end_overlay != null:
 		_end_overlay.visible = false
 	if _touch_controls != null:
-		_touch_controls.visible = true
-	_capture_mouse(true)
-	_show_toast("Find the clues and relics to unlatch the main gate.")
-	_voice_timer = 3.5
+		_touch_controls.visible = start_immediately and _use_touch
+	if _prompt_label != null:
+		_prompt_label.text = ""
+	if _toast_label != null:
+		_toast_label.text = ""
 
-func _end_game(victory: bool, heading: String, body: String) -> void:
-	_game_over = true
-	_capture_mouse(false)
-	if _touch_controls != null:
-		_touch_controls.visible = false
-	if _end_title != null:
-		_end_title.text = heading
-		_end_title.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42, 1.0) if victory else Color(0.96, 0.42, 0.36, 1.0))
-	if _end_body != null:
-		_end_body.text = body
-	if _end_overlay != null:
-		_end_overlay.visible = true
+	_update_objective_text()
+
+func _start_game() -> void:
+	_reset_run_state(true)
+	if not _use_touch:
+		_capture_mouse(true)
+	_show_toast("The courtyard grows quiet behind you. Find a way out.", 4.2)
+	_play_voice_line_by_id("intro")
 
 func _restart_game() -> void:
-	_capture_mouse(false)
-	get_tree().reload_current_scene()
+	_start_game()
 
 func _capture_mouse(capture: bool) -> void:
-	if OS.has_feature("android") or OS.has_feature("mobile"):
+	if _use_touch:
 		return
-	if DisplayServer.get_name() == "headless":
-		return
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _game_started:
-		if event is InputEventKey:
-			var k: InputEventKey = event as InputEventKey
-			if k.pressed and not k.echo and (k.keycode == KEY_ENTER or k.keycode == KEY_SPACE):
-				_start_game()
-		return
-
-	if _game_over:
-		if event is InputEventKey:
-			var k: InputEventKey = event as InputEventKey
-			if k.pressed and not k.echo and k.keycode == KEY_R:
-				_restart_game()
-		return
-
-	if event is InputEventMouseMotion:
-		if DisplayServer.get_name() != "headless" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			var mm: InputEventMouseMotion = event as InputEventMouseMotion
-			_yaw -= mm.relative.x * MOUSE_SENSITIVITY
-			_pitch = clamp(_pitch - mm.relative.y * MOUSE_SENSITIVITY, -1.25, 1.25)
+	if event is InputEventMouseMotion and _game_started and not _game_over and not _use_touch:
+		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			var motion: InputEventMouseMotion = event as InputEventMouseMotion
+			_yaw -= motion.relative.x * MOUSE_SENSITIVITY
+			_pitch = clampf(_pitch - motion.relative.y * MOUSE_SENSITIVITY, MIN_PITCH, MAX_PITCH)
 			_apply_look_rotation()
-	elif event is InputEventMouseButton:
+		return
+
+	if event is InputEventMouseButton and _game_started and not _game_over and not _use_touch:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			if DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-				_capture_mouse(true)
-	elif event is InputEventScreenTouch:
-		var st: InputEventScreenTouch = event as InputEventScreenTouch
-		if st.pressed and _look_touch_id == -1:
-			_look_touch_id = st.index
-		elif not st.pressed and st.index == _look_touch_id:
-			_look_touch_id = -1
-	elif event is InputEventScreenDrag:
-		var sd: InputEventScreenDrag = event as InputEventScreenDrag
-		if sd.index == _look_touch_id:
-			_yaw -= sd.relative.x * TOUCH_LOOK_SENS
-			_pitch = clamp(_pitch - sd.relative.y * TOUCH_LOOK_SENS, -1.25, 1.25)
-			_apply_look_rotation()
-	elif event is InputEventKey:
-		var ke: InputEventKey = event as InputEventKey
-		if ke.pressed and not ke.echo:
-			if ke.keycode == KEY_ESCAPE:
-				if DisplayServer.get_name() != "headless":
-					var is_cap: bool = (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
-					_capture_mouse(not is_cap)
-			elif ke.keycode == KEY_E:
-				_try_interact()
-			elif ke.keycode == KEY_F:
-				_toggle_lantern()
-			elif ke.keycode == KEY_C or ke.keycode == KEY_CTRL:
-				_toggle_crouch()
-
-func _apply_look_rotation() -> void:
-	if _player != null:
-		_player.rotation.y = _yaw
-	if _head != null:
-		_head.rotation.x = _pitch
-
-func _toggle_lantern() -> void:
-	_lantern_on = not _lantern_on
-	if _lantern != null:
-		_lantern.visible = _lantern_on
-	if _lantern_fill != null:
-		_lantern_fill.visible = _lantern_on
-	_show_toast("Lantern lit." if _lantern_on else "Lantern doused.")
-
-func _toggle_crouch() -> void:
-	if _is_hiding:
-		_exit_hide()
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			_capture_mouse(true)
 		return
-	_is_crouching = not _is_crouching
 
-func _physics_process(delta: float) -> void:
+	if event is InputEventScreenTouch and _game_started and not _game_over:
+		var touch: InputEventScreenTouch = event as InputEventScreenTouch
+		if touch.pressed and _look_touch_id == -1:
+			var vp_size: Vector2 = get_viewport().get_visible_rect().size
+			if touch.position.x > vp_size.x * 0.35 and touch.position.y < vp_size.y * 0.78:
+				_look_touch_id = touch.index
+		elif not touch.pressed and touch.index == _look_touch_id:
+			_look_touch_id = -1
+		return
+
+	if event is InputEventScreenDrag and _game_started and not _game_over:
+		var drag: InputEventScreenDrag = event as InputEventScreenDrag
+		if drag.index == _look_touch_id:
+			_yaw -= drag.relative.x * TOUCH_LOOK_SENSITIVITY
+			_pitch = clampf(_pitch - drag.relative.y * TOUCH_LOOK_SENSITIVITY, MIN_PITCH, MAX_PITCH)
+			_apply_look_rotation()
+		return
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		var ke: InputEventKey = event as InputEventKey
+		match ke.keycode:
+			KEY_ENTER, KEY_SPACE:
+				if not _game_started:
+					_start_game()
+			KEY_R:
+				if _game_over:
+					_restart_game()
+			KEY_E:
+				_interact_with_target()
+			KEY_C:
+				_toggle_crouch()
+			KEY_F:
+				_toggle_lantern()
+			KEY_ESCAPE:
+				if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+					_capture_mouse(false)
+				else:
+					_capture_mouse(true)
+
+func _process(delta: float) -> void:
+	_update_lantern(delta)
+
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_label != null:
 			_toast_label.text = ""
 
-	if not _game_started or _game_over or _player == null:
+	if not _game_started or _game_over:
 		return
 
-	_flicker_t += delta
-	if _lantern_on and _lantern != null and _lantern_fill != null:
-		var pulse: float = sin(_flicker_t * 7.3) * 0.12 + sin(_flicker_t * 17.1) * 0.05
-		_lantern.light_energy = 3.2 + pulse
-		_lantern_fill.light_energy = 0.85 + pulse * 0.3
+	_update_target_interaction()
 
-	_voice_timer -= delta
-	if _voice_timer <= 0.0:
-		_play_next_voice_line()
-		_voice_timer = randf_range(AMBIENT_VOICE_MIN, AMBIENT_VOICE_MAX)
+	if not _voice_lines.is_empty():
+		_voice_timer -= delta
+		if _voice_timer <= 0.0:
+			_play_next_ambient_voice()
+			_voice_timer = randf_range(AMBIENT_VOICE_MIN, AMBIENT_VOICE_MAX)
 
-	if not _is_hiding:
-		_process_movement(delta)
-	else:
+func _physics_process(delta: float) -> void:
+	if _player == null or _head == null:
+		return
+
+	var target_h: float = HEAD_HEIGHT_CROUCH if (_is_crouching or _is_hiding) else HEAD_HEIGHT_STAND
+	_head.position.y = lerpf(_head.position.y, target_h, clampf(delta * 10.0, 0.0, 1.0))
+
+	if not _game_started or _game_over or _is_hiding:
 		_player.velocity = Vector3.ZERO
+		return
 
-	_update_interaction_target()
-
-func _process_movement(delta: float) -> void:
-	var input_x: float = 0.0
-	var input_z: float = 0.0
-
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or bool(_held_dirs.get("left", false)):
-		input_x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or bool(_held_dirs.get("right", false)):
-		input_x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or bool(_held_dirs.get("forward", false)):
-		input_z -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or bool(_held_dirs.get("back", false)):
-		input_z += 1.0
-
-	var basis: Basis = _player.global_transform.basis
-	var wish_dir: Vector3 = (basis.x * input_x + basis.z * input_z)
-	wish_dir.y = 0.0
-	if wish_dir.length_squared() > 0.001:
+	var move_input: Vector2 = _get_move_input()
+	var basis_y: Basis = Basis(Vector3.UP, _yaw)
+	var forward: Vector3 = -basis_y.z
+	var right: Vector3 = basis_y.x
+	var wish_dir: Vector3 = (right * move_input.x + forward * move_input.y)
+	if wish_dir.length_squared() > 1.0:
 		wish_dir = wish_dir.normalized()
 
-	var speed: float = MOVE_SPEED
-	if _is_crouching:
-		speed = CROUCH_SPEED
-	elif Input.is_key_pressed(KEY_SHIFT):
-		speed = SPRINT_SPEED
+	var sprinting: bool = Input.is_key_pressed(KEY_SHIFT) and not _is_crouching and move_input.y > 0.1
+	var speed: float = CROUCH_SPEED if _is_crouching else (SPRINT_SPEED if sprinting else MOVE_SPEED)
 
 	_player.velocity.x = wish_dir.x * speed
 	_player.velocity.z = wish_dir.z * speed
-
 	if _player.is_on_floor():
 		_player.velocity.y = 0.0
 	else:
@@ -742,41 +744,263 @@ func _process_movement(delta: float) -> void:
 
 	_player.move_and_slide()
 
-	var target_h: float = HEAD_HEIGHT_CROUCH if _is_crouching else HEAD_HEIGHT_STAND
+	if wish_dir.length_squared() > 0.05 and _player.is_on_floor():
+		_head_bob_t += delta * (11.0 if sprinting else (6.0 if _is_crouching else 8.2))
+		_head.position.y += sin(_head_bob_t) * 0.025
+	else:
+		_head_bob_t = 0.0
+
+func _get_move_input() -> Vector2:
+	var x: float = 0.0
+	var y: float = 0.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or bool(_held_dirs.get("W", false)):
+		y += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or bool(_held_dirs.get("S", false)):
+		y -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or bool(_held_dirs.get("D", false)):
+		x += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or bool(_held_dirs.get("A", false)):
+		x -= 1.0
+	return Vector2(x, y)
+
+func _apply_look_rotation() -> void:
+	if _player != null:
+		_player.rotation.y = _yaw
 	if _head != null:
-		var speed_horiz: float = Vector2(_player.velocity.x, _player.velocity.z).length()
-		var bob_offset: float = 0.0
-		if _player.is_on_floor() and speed_horiz > 0.35:
-			_head_bob_t += delta * (speed_horiz * 2.1)
-			bob_offset = sin(_head_bob_t) * 0.038
-		_head.position.y = lerpf(_head.position.y, target_h + bob_offset, clampf(delta * 10.0, 0.0, 1.0))
+		_head.rotation.x = _pitch
+
+func _update_lantern(delta: float) -> void:
+	if _lantern == null or _lantern_fill == null:
+		return
+	_lantern.visible = _lantern_on
+	_lantern_fill.visible = _lantern_on
+	if _lantern_on:
+		_flicker_t += delta * 7.2
+		var flicker: float = 1.0 + sin(_flicker_t) * 0.04 + sin(_flicker_t * 2.7) * 0.025
+		_lantern.light_energy = 3.2 * flicker
+		_lantern_fill.light_energy = 0.85 * flicker
+
+func _toggle_lantern() -> void:
+	_lantern_on = not _lantern_on
+	_show_toast("Lantern on" if _lantern_on else "Lantern dimmed", 1.5)
+
+func _toggle_crouch() -> void:
+	if _is_hiding:
+		return
+	_is_crouching = not _is_crouching
+	if _player_collider != null and _player_collider.shape is CapsuleShape3D:
+		var cap: CapsuleShape3D = _player_collider.shape as CapsuleShape3D
+		cap.height = 1.05 if _is_crouching else 1.65
+		_player_collider.position.y = 0.55 if _is_crouching else 0.85
+
+func _update_target_interaction() -> void:
+	if _is_hiding:
+		_current_target = null
+		if _prompt_label != null:
+			_prompt_label.text = "[E] Step out of hiding"
+		return
+
+	if _camera == null:
+		return
+
+	var cam_pos: Vector3 = _camera.global_position
+	var cam_fwd: Vector3 = -_camera.global_transform.basis.z
+	var best_node: Node3D = null
+	var best_score: float = -1.0
+
+	for node in _get_interactable_nodes():
+		if not node.visible:
+			continue
+		var node_id: String = str(node.get_path())
+		if _collected_items.has(node_id):
+			continue
+		var to_node: Vector3 = node.global_position - cam_pos
+		var dist: float = to_node.length()
+		if dist > INTERACT_RANGE or dist < 0.001:
+			continue
+		var dot_val: float = cam_fwd.dot(to_node / dist)
+		if dot_val < 0.55 and dist > 1.3:
+			continue
+		var score: float = dot_val - (dist / (INTERACT_RANGE * 2.0))
+		if score > best_score:
+			best_score = score
+			best_node = node
+
+	_current_target = best_node
+	if _prompt_label != null:
+		if _current_target != null:
+			var label: String = _get_interact_label(_current_target)
+			var kind: String = _get_interact_kind(_current_target)
+			var verb: String = "Inspect"
+			match kind:
+				"key", "relic":
+					verb = "Take"
+				"hide":
+					verb = "Hide in"
+				"exit":
+					verb = "Unlock" if not _gate_unlocked else "Escape through"
+				"clue":
+					verb = "Read"
+			_prompt_label.text = "[E] %s %s" % [verb, label]
+		else:
+			_prompt_label.text = ""
 
 func _get_interactable_nodes() -> Array[Node3D]:
 	var result: Array[Node3D] = []
-	var seen: Dictionary = {}
-	for group_name in ["interactable", "interactables", "pickup", "hiding_spot", "door", "exit"]:
-		for n in get_tree().get_nodes_in_group(group_name):
-			if n is Node3D and is_instance_valid(n) and (n as Node3D).visible:
-				var id: int = n.get_instance_id()
-				if not seen.has(id) and not _collected_items.has(str(id)):
-					seen[id] = true
-					result.append(n as Node3D)
+	for n in get_tree().get_nodes_in_group("interactable"):
+		if is_instance_valid(n) and n is Node3D:
+			result.append(n as Node3D)
 	return result
 
 func _get_interact_kind(node: Node3D) -> String:
-	var raw_kind: Variant = _get_node_prop_or_meta(node, "kind", "")
-	var k: String = String(raw_kind).strip_edges().to_lower()
-	if not k.is_empty():
-		return k
+	if node == null:
+		return "clue"
+	if "kind" in node:
+		var kv: Variant = node.get("kind")
+		if kv != null and str(kv) != "":
+			return str(kv).to_lower()
+	if node.has_meta("kind"):
+		return str(node.get_meta("kind")).to_lower()
 	if node.is_in_group("hiding_spot"):
 		return "hide"
 	if node.is_in_group("exit"):
 		return "exit"
-	if node.is_in_group("door"):
-		return "door"
-	if node.is_in_group("pickup"):
-		return "relic"
-	var lower_name: String = node.name.to_lower()
-	if lower_name.contains("key"):
-		return "key"
-	if lower_name.
+	return "clue"
+
+func _get_interact_label(node: Node3D) -> String:
+	if node == null:
+		return "Object"
+	if "display_label" in node:
+		var lv: Variant = node.get("display_label")
+		if lv != null and str(lv) != "":
+			return str(lv)
+	if node.has_meta("display_label"):
+		return str(node.get_meta("display_label"))
+	return node.name
+
+func _interact_with_target() -> void:
+	if not _game_started or _game_over:
+		return
+	if _is_hiding:
+		_exit_hide_spot()
+		return
+	if _current_target == null or not is_instance_valid(_current_target):
+		return
+
+	var node: Node3D = _current_target
+	var kind: String = _get_interact_kind(node)
+	var label: String = _get_interact_label(node)
+	var node_id: String = str(node.get_path())
+
+	match kind:
+		"key":
+			_collected_items[node_id] = true
+			_keys_found += 1
+			node.visible = false
+			_show_toast("Picked up %s." % label, 3.2)
+			_play_voice_line_by_id("key")
+		"relic":
+			_collected_items[node_id] = true
+			_relics_found += 1
+			node.visible = false
+			_show_toast("Claimed %s (%d/%d)." % [label, _relics_found, _relics_required], 3.4)
+			_play_voice_line_by_id("relic")
+		"clue":
+			if not _read_clues.has(node_id):
+				_read_clues[node_id] = true
+				_clues_found += 1
+			var clue_text: String = "An old note: gather the relics and brass key to open the main gate."
+			if "message" in node and str(node.get("message")) != "":
+				clue_text = str(node.get("message"))
+			elif node.has_meta("message"):
+				clue_text = str(node.get_meta("message"))
+			_show_toast(clue_text, 5.2)
+			_play_voice_line_by_id("clue")
+		"hide":
+			_enter_hide_spot(node)
+		"exit":
+			_try_unlock_exit(node)
+		_:
+			_show_toast("Examined %s." % label, 2.5)
+
+	_update_objective_text()
+
+func _enter_hide_spot(node: Node3D) -> void:
+	if _player == null:
+		return
+	_pre_hide_transform = _player.global_transform
+	_is_hiding = true
+	if _hide_overlay != null:
+		_hide_overlay.visible = true
+	if "hide_point" in node:
+		var hp: Variant = _resolve_world_position(node, node.get("hide_point"))
+		if hp is Vector3:
+			_player.global_position = hp as Vector3
+	if "hide_look_yaw" in node:
+		var hy: Variant = node.get("hide_look_yaw")
+		if hy is float or hy is int:
+			_yaw = float(hy)
+			_pitch = 0.0
+			_apply_look_rotation()
+	_show_toast("Hidden. Stay quiet.", 2.4)
+
+func _exit_hide_spot() -> void:
+	if _player == null:
+		return
+	_is_hiding = false
+	if _hide_overlay != null:
+		_hide_overlay.visible = false
+	_player.global_transform = _pre_hide_transform
+	_show_toast("Stepped out of hiding.", 1.8)
+
+func _resolve_world_position(origin: Node3D, value: Variant) -> Variant:
+	if value is Vector3:
+		return value
+	if value is Node3D:
+		return (value as Node3D).global_position
+	if value is NodePath:
+		var n: Node = origin.get_node_or_null(value as NodePath)
+		if n is Node3D:
+			return (n as Node3D).global_position
+	return null
+
+func _try_unlock_exit(_node: Node3D) -> void:
+	if _gate_unlocked:
+		_trigger_victory()
+		return
+	var relics_ready: bool = _relics_found >= _relics_required
+	var key_ready: bool = (_keys_in_world == 0) or (_keys_found > 0)
+	if relics_ready and key_ready:
+		_gate_unlocked = true
+		_show_toast("The heavy bolt slides open!", 2.5)
+		_trigger_victory()
+	else:
+		var missing: Array[String] = []
+		if not relics_ready:
+			missing.append("%d relic(s)" % (_relics_required - _relics_found))
+		if not key_ready:
+			missing.append("a key")
+		_show_toast("Locked. You still need %s." % " and ".join(missing), 3.6)
+
+func _trigger_victory() -> void:
+	_game_over = true
+	_capture_mouse(false)
+	if _touch_controls != null:
+		_touch_controls.visible = false
+	if _hide_overlay != null:
+		_hide_overlay.visible = false
+	if _prompt_label != null:
+		_prompt_label.text = ""
+	if _end_title_label != null:
+		_end_title_label.text = "YOU ESCAPED THE HAVELI"
+	if _end_body_label != null:
+		_end_body_label.text = "Relics claimed: %d/%d   •   Keys found: %d/%d   •   Clues read: %d/%d" % [
+			_relics_found,
+			_relics_required,
+			_keys_found,
+			_keys_in_world,
+			_clues_found,
+			_clues_in_world
+		]
+	if _end_overlay != null:
+		_end_overlay.
