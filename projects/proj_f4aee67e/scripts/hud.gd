@@ -15,10 +15,10 @@ signal jump_pressed()
 signal surge_pressed()
 signal mute_toggled(muted: bool)
 
-var _score_val: Label
-var _coin_val: Label
-var _best_val: Label
-var _speed_val: Label
+var _score_lbl: Label
+var _coin_lbl: Label
+var _best_lbl: Label
+var _speed_lbl: Label
 var _mute_btn: Button
 
 var _power_box: HBoxContainer
@@ -39,14 +39,13 @@ var _title_overlay: Control
 var _title_best_lbl: Label
 
 var _gameover_overlay: Control
-var _go_score_val: Label
-var _go_coins_val: Label
-var _go_dist_val: Label
-var _go_best_val: Label
+var _go_score_lbl: Label
+var _go_coins_lbl: Label
+var _go_dist_lbl: Label
+var _go_best_lbl: Label
 var _go_new_record: Label
 
 var _flash_rect: ColorRect
-var _flash_alpha: float = 0.0
 var _is_muted: bool = false
 
 
@@ -97,6 +96,7 @@ func _build_flash_overlay() -> void:
 
 func _build_top_hud() -> void:
 	var top_margin := MarginContainer.new()
+	top_margin.name = "TopMargin"
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_margin.add_theme_constant_override("margin_left", 18)
 	top_margin.add_theme_constant_override("margin_right", 18)
@@ -114,426 +114,409 @@ func _build_top_hud() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vstack.add_child(row)
 
-	# Score card
 	var score_res := _make_stat_card("SCORE", "0", Color(0.05, 0.94, 1.0))
 	row.add_child(score_res["panel"])
-	_score_val = score_res["value"]
+	_score_lbl = score_res["value"]
 
-	# Coins card
 	var coin_res := _make_stat_card("GOLD", "0", Color(1.0, 0.82, 0.24))
 	row.add_child(coin_res["panel"])
-	_coin_val = coin_res["value"]
+	_coin_lbl = coin_res["value"]
 
-	# Best card
 	var best_res := _make_stat_card("BEST", "0", Color(1.0, 0.56, 0.24))
 	row.add_child(best_res["panel"])
-	_best_val = best_res["value"]
+	_best_lbl = best_res["value"]
 
-	# Compact Mute button
 	_mute_btn = Button.new()
 	_mute_btn.text = "SFX"
 	_mute_btn.custom_minimum_size = Vector2(72, 68)
 	_mute_btn.add_theme_font_size_override("font_size", 18)
 	_mute_btn.add_theme_color_override("font_color", Color(0.95, 0.85, 0.45))
-	_mute_btn.add_theme_stylebox_override("normal", _make_stylebox(Color(0.07, 0.06, 0.14, 0.78), Color(0.85, 0.65, 0.22, 0.72), 14, 2))
-	_mute_btn.add_theme_stylebox_override("pressed", _make_stylebox(Color(0.18, 0.14, 0.26, 0.9), Color(1.0, 0.85, 0.35), 14, 2))
-	_mute_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_mute_btn.focus_mode = Control.FOCUS_NONE
+	_mute_btn.add_theme_stylebox_override("normal", _make_stylebox(Color(0.11, 0.09, 0.18, 0.92), Color(0.95, 0.75, 0.22), 14, 2))
 	_mute_btn.pressed.connect(func():
 		_is_muted = not _is_muted
 		_mute_btn.text = "OFF" if _is_muted else "SFX"
-		_mute_btn.modulate = Color(0.65, 0.65, 0.72) if _is_muted else Color.WHITE
-		mute_toggled.emit(_is_muted)
+		emit_signal("mute_toggled", _is_muted)
 	)
 	row.add_child(_mute_btn)
 
-	# Second row: speed badge + active Shield/Magnet timers
-	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 10)
-	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vstack.add_child(sub_row)
-
-	var spd_panel := PanelContainer.new()
-	spd_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.06, 0.05, 0.12, 0.68), Color(0.95, 0.68, 0.2, 0.55), 12, 1))
-	sub_row.add_child(spd_panel)
-	_speed_val = Label.new()
-	_speed_val.text = "SPD 20 m/s"
-	_speed_val.add_theme_font_size_override("font_size", 16)
-	_speed_val.add_theme_color_override("font_color", Color(1.0, 0.82, 0.42))
-	spd_panel.add_child(_speed_val)
-
+	# Power-up gauges & speed bar row
 	_power_box = HBoxContainer.new()
-	_power_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_power_box.add_theme_constant_override("separation", 8)
+	_power_box.add_theme_constant_override("separation", 14)
+	_power_box.visible = false
 	_power_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub_row.add_child(_power_box)
+	vstack.add_child(_power_box)
 
-	_shield_bar = _make_power_bar(Color(0.08, 0.90, 1.0))
-	_shield_bar.visible = false
-	_power_box.add_child(_shield_bar)
+	_shield_bar = _make_power_gauge("AEGIS SHIELD", Color(0.1, 0.8, 1.0))
+	_power_box.add_child(_shield_bar.get_parent())
 
-	_magnet_bar = _make_power_bar(Color(1.0, 0.76, 0.18))
-	_magnet_bar.visible = false
-	_power_box.add_child(_magnet_bar)
+	_magnet_bar = _make_power_gauge("AUREUS MAGNET", Color(1.0, 0.8, 0.2))
+	_power_box.add_child(_magnet_bar.get_parent())
 
 
-func _make_stat_card(title: String, initial: String, accent: Color) -> Dictionary:
-	var pc := PanelContainer.new()
-	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_theme_stylebox_override("panel", _make_stylebox(Color(0.07, 0.06, 0.14, 0.78), Color(accent.r, accent.g, accent.b, 0.62), 14, 2))
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", -2)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_child(vb)
-
-	var lbl_t := Label.new()
-	lbl_t.text = title
-	lbl_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_t.add_theme_font_size_override("font_size", 13)
-	lbl_t.add_theme_color_override("font_color", Color(accent.r, accent.g, accent.b, 0.92))
-	vb.add_child(lbl_t)
-
-	var lbl_v := Label.new()
-	lbl_v.text = initial
-	lbl_v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_v.add_theme_font_size_override("font_size", 26)
-	lbl_v.add_theme_color_override("font_color", Color(0.98, 0.97, 1.0))
-	vb.add_child(lbl_v)
-	return {"panel": pc, "value": lbl_v}
-
-
-func _make_power_bar(fill_col: Color) -> ProgressBar:
-	var pb := ProgressBar.new()
-	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pb.custom_minimum_size = Vector2(100, 18)
-	pb.show_percentage = false
-	pb.max_value = 1.0
-	pb.value = 1.0
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.06, 0.05, 0.12, 0.75)
-	bg.set_corner_radius_all(8)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = fill_col
-	fg.set_corner_radius_all(8)
-	pb.add_theme_stylebox_override("background", bg)
-	pb.add_theme_stylebox_override("fill", fg)
-	return pb
-
-
-func _build_subtitle_toast() -> void:
-	_subtitle_panel = PanelContainer.new()
-	_subtitle_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_subtitle_panel.offset_left = 34
-	_subtitle_panel.offset_right = -34
-	_subtitle_panel.offset_top = 166
-	_subtitle_panel.visible = false
-	_subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_subtitle_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.06, 0.05, 0.14, 0.80), Color(0.10, 0.90, 1.0, 0.70), 14, 2))
-	add_child(_subtitle_panel)
+func _make_stat_card(title: String, init_val: String, accent: Color) -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.1, 0.08, 0.16, 0.9), accent, 14, 2))
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 2)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vb)
+
+	var tlbl := Label.new()
+	tlbl.text = title
+	tlbl.add_theme_font_size_override("font_size", 11)
+	tlbl.add_theme_color_override("font_color", accent)
+	vb.add_child(tlbl)
+
+	var vlbl := Label.new()
+	vlbl.text = init_val
+	vlbl.add_theme_font_size_override("font_size", 18)
+	vlbl.add_theme_color_override("font_color", Color.WHITE)
+	vb.add_child(vlbl)
+
+	return {"panel": panel, "value": vlbl}
+
+
+func _make_power_gauge(label_text: String, col: Color) -> ProgressBar:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", _make_stylebox(Color(0.08, 0.07, 0.13, 0.9), col, 12, 1))
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
+	pc.add_child(vb)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_color_override("font_color", col)
+	vb.add_child(lbl)
+
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.max_value = 7.5
+	bar.value = 7.5
+	bar.show_percentage = false
+	var p_style := StyleBoxFlat.new()
+	p_style.bg_color = col
+	p_style.set_corner_radius_all(6)
+	bar.add_theme_stylebox_override("fill", p_style)
+	var bg_style := StyleBoxFlat.new()
+	bg_style.bg_color = Color(0.04, 0.03, 0.07, 0.9)
+	bg_style.set_corner_radius_all(6)
+	bar.add_theme_stylebox_override("background", bg_style)
+	vb.add_child(bar)
+	return bar
+
+
+func _build_subtitle_toast() -> void:
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	mc.offset_top = 135
+	mc.add_theme_constant_override("margin_left", 36)
+	mc.add_theme_constant_override("margin_right", 36)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(mc)
+
+	_subtitle_panel = PanelContainer.new()
+	_subtitle_panel.modulate.a = 0.0
+	_subtitle_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.06, 0.05, 0.10, 0.94), Color(0.0, 0.94, 1.0), 16, 2))
+	mc.add_child(_subtitle_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
 	_subtitle_panel.add_child(vb)
 
 	_subtitle_speaker = Label.new()
-	_subtitle_speaker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle_speaker.add_theme_font_size_override("font_size", 14)
-	_subtitle_speaker.add_theme_color_override("font_color", Color(0.18, 0.95, 1.0))
+	_subtitle_speaker.text = "ORACLE CORE"
+	_subtitle_speaker.add_theme_font_size_override("font_size", 10)
+	_subtitle_speaker.add_theme_color_override("font_color", Color(0.0, 0.94, 1.0))
 	vb.add_child(_subtitle_speaker)
 
 	_subtitle_text = Label.new()
-	_subtitle_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle_text.text = ""
 	_subtitle_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle_text.add_theme_font_size_override("font_size", 18)
-	_subtitle_text.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88))
+	_subtitle_text.add_theme_font_size_override("font_size", 13)
+	_subtitle_text.add_theme_color_override("font_color", Color.WHITE)
 	vb.add_child(_subtitle_text)
+
+
+func show_subtitle(cue_id: String) -> void:
+	if not _voice_cues.has(cue_id):
+		return
+	var cue: Dictionary = _voice_cues[cue_id]
+	_subtitle_speaker.text = String(cue.get("speaker", "Oracle Core")).to_upper()
+	_subtitle_text.text = String(cue.get("text", ""))
+	_subtitle_timer = float(cue.get("duration", 3.0))
+	var col_hex := String(cue.get("color", "#00f0ff"))
+	var col := Color(col_hex)
+	_subtitle_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.06, 0.05, 0.10, 0.94), col, 16, 2))
+	_subtitle_speaker.add_theme_color_override("font_color", col)
+	_subtitle_panel.modulate.a = 1.0
+
+
+func _process(delta: float) -> void:
+	if _subtitle_timer > 0.0:
+		_subtitle_timer -= delta
+		if _subtitle_timer <= 0.0:
+			var tw := create_tween()
+			tw.tween_property(_subtitle_panel, "modulate:a", 0.0, 0.6)
+
+	if _flash_rect and _flash_rect.color.a > 0.0:
+		_flash_rect.color.a = maxf(0.0, _flash_rect.color.a - delta * 2.0)
+
+
+func flash_screen(col: Color) -> void:
+	if _flash_rect:
+		_flash_rect.color = col
+		_flash_rect.color.a = col.a
 
 
 func _build_bottom_touch_dock() -> void:
 	_touch_dock = Control.new()
+	_touch_dock.name = "TouchDock"
 	_touch_dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_touch_dock.offset_top = -170
-	_touch_dock.offset_bottom = -22
-	_touch_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_dock.offset_top = -240
 	_touch_dock.visible = false
 	add_child(_touch_dock)
 
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 18
-	hbox.offset_right = -18
-	hbox.add_theme_constant_override("separation", 12)
+	hbox.add_theme_constant_override("margin_left", 24)
+	hbox.add_theme_constant_override("margin_right", 24)
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 18)
 	_touch_dock.add_child(hbox)
 
-	var b_left := _make_ctrl_button("◀", Color(0.96, 0.78, 0.28), 38)
-	b_left.pressed.connect(func(): left_pressed.emit())
-	hbox.add_child(b_left)
+	var left_btn := _make_hud_button("◀ LEFT", Color(0.12, 0.10, 0.20), Color(0.0, 0.94, 1.0))
+	left_btn.pressed.connect(func(): emit_signal("left_pressed"))
+	hbox.add_child(left_btn)
 
-	var b_right := _make_ctrl_button("▶", Color(0.96, 0.78, 0.28), 38)
-	b_right.pressed.connect(func(): right_pressed.emit())
-	hbox.add_child(b_right)
+	var jump_btn := _make_hud_button("▲ JUMP", Color(0.12, 0.10, 0.20), Color(1.0, 0.78, 0.24))
+	jump_btn.custom_minimum_size = Vector2(140, 96)
+	jump_btn.pressed.connect(func(): emit_signal("jump_pressed"))
+	hbox.add_child(jump_btn)
 
-	var b_jump := _make_ctrl_button("JUMP", Color(0.12, 0.94, 1.0), 24)
-	b_jump.size_flags_stretch_ratio = 1.25
-	b_jump.pressed.connect(func(): jump_pressed.emit())
-	hbox.add_child(b_jump)
+	var right_btn := _make_hud_button("RIGHT ▶", Color(0.12, 0.10, 0.20), Color(0.0, 0.94, 1.0))
+	right_btn.pressed.connect(func(): emit_signal("right_pressed"))
+	hbox.add_child(right_btn)
 
-	# Magnet/Shield Surge button with charge bar underneath
-	var surge_wrap := VBoxContainer.new()
-	surge_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	surge_wrap.size_flags_stretch_ratio = 1.25
-	surge_wrap.add_theme_constant_override("separation", 6)
-	hbox.add_child(surge_wrap)
-
-	_surge_btn = _make_ctrl_button("SHIELD", Color(1.0, 0.62, 0.16), 21)
-	_surge_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_surge_btn.pressed.connect(func(): surge_pressed.emit())
-	surge_wrap.add_child(_surge_btn)
-
-	_surge_bar = _make_power_bar(Color(1.0, 0.78, 0.22))
-	_surge_bar.custom_minimum_size = Vector2(0, 12)
-	surge_wrap.add_child(_surge_bar)
+	_surge_btn = _make_hud_button("⚡ SURGE", Color(0.18, 0.12, 0.08), Color(1.0, 0.55, 0.15))
+	_surge_btn.pressed.connect(func(): emit_signal("surge_pressed"))
+	hbox.add_child(_surge_btn)
 
 
-func _make_ctrl_button(label_txt: String, accent: Color, font_sz: int) -> Button:
+func _make_hud_button(txt: String, bg: Color, border: Color) -> Button:
 	var btn := Button.new()
-	btn.text = label_txt
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(0, 96)
-	btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_font_size_override("font_size", font_sz)
-	btn.add_theme_color_override("font_color", Color(0.98, 0.98, 1.0))
-	btn.add_theme_stylebox_override("normal", _make_stylebox(Color(0.08, 0.07, 0.16, 0.78), Color(accent.r, accent.g, accent.b, 0.85), 22, 3))
-	btn.add_theme_stylebox_override("hover", _make_stylebox(Color(0.14, 0.12, 0.24, 0.88), accent, 22, 3))
-	btn.add_theme_stylebox_override("pressed", _make_stylebox(Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.92), Color.WHITE, 22, 4))
+	btn.text = txt
+	btn.custom_minimum_size = Vector2(105, 96)
+	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_color_override("font_color", Color.WHITE)
+	btn.add_theme_stylebox_override("normal", _make_stylebox(bg, border, 18, 2))
+	btn.add_theme_stylebox_override("pressed", _make_stylebox(border, bg, 18, 3))
 	return btn
 
 
 func _build_title_overlay() -> void:
 	_title_overlay = Control.new()
 	_title_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_title_overlay)
 
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_CENTER)
-	vbox.offset_left = -300
-	vbox.offset_right = 300
-	vbox.offset_top = -340
-	vbox.offset_bottom = 380
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 18)
-	_title_overlay.add_child(vbox)
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.06, 0.04, 0.11, 0.75)
+	_title_overlay.add_child(bg)
 
-	var badge := Label.new()
-	badge.text = "SOLAR GUARDIAN PROTOCOL"
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	badge.add_theme_font_size_override("font_size", 18)
-	badge.add_theme_color_override("font_color", Color(0.18, 0.96, 1.0))
-	vbox.add_child(badge)
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.add_theme_constant_override("margin_left", 36)
+	mc.add_theme_constant_override("margin_right", 36)
+	mc.add_theme_constant_override("margin_top", 120)
+	mc.add_theme_constant_override("margin_bottom", 120)
+	_title_overlay.add_child(mc)
 
-	var title := Label.new()
-	title.text = "AUREUS\nRUNNER 3D"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 64)
-	title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
-	title.add_theme_color_override("font_shadow_color", Color(0.08, 0.04, 0.14, 0.92))
-	title.add_theme_constant_override("shadow_offset_y", 6)
-	title.add_theme_constant_override("shadow_outline_size", 8)
-	vbox.add_child(title)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 24)
+	mc.add_child(vb)
 
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 180)
-	vbox.add_child(spacer)
+	var title_lbl := Label.new()
+	title_lbl.text = "AUREUS\nRUNNER 3D"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 48)
+	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.24))
+	vb.add_child(title_lbl)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "Outrun the Sentinel Grid across the cyber-temple sanctum."
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_lbl.add_theme_font_size_override("font_size", 15)
+	sub_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
+	vb.add_child(sub_lbl)
 
 	_title_best_lbl = Label.new()
 	_title_best_lbl.text = "HIGH SCORE: 0"
 	_title_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_best_lbl.add_theme_font_size_override("font_size", 24)
-	_title_best_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
-	vbox.add_child(_title_best_lbl)
+	_title_best_lbl.add_theme_font_size_override("font_size", 20)
+	_title_best_lbl.add_theme_color_override("font_color", Color(0.0, 0.94, 1.0))
+	vb.add_child(_title_best_lbl)
 
-	var play_btn := Button.new()
-	play_btn.text = "PLAY"
-	play_btn.custom_minimum_size = Vector2(300, 92)
-	play_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	play_btn.focus_mode = Control.FOCUS_NONE
-	play_btn.add_theme_font_size_override("font_size", 36)
-	play_btn.add_theme_color_override("font_color", Color(0.10, 0.07, 0.04))
-	play_btn.add_theme_stylebox_override("normal", _make_stylebox(Color(1.0, 0.80, 0.24), Color(1.0, 0.96, 0.72), 28, 4))
-	play_btn.add_theme_stylebox_override("hover", _make_stylebox(Color(1.0, 0.88, 0.42), Color.WHITE, 28, 4))
-	play_btn.add_theme_stylebox_override("pressed", _make_stylebox(Color(0.92, 0.66, 0.14), Color.WHITE, 28, 4))
-	play_btn.pressed.connect(func(): start_pressed.emit())
-	vbox.add_child(play_btn)
+	var spc := Control.new()
+	spc.custom_minimum_size = Vector2(0, 40)
+	vb.add_child(spc)
 
-	var hint := Label.new()
-	hint.text = "SWIPE OR TAP BUTTONS  •  JUMP & DODGE"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 17)
-	hint.add_theme_color_override("font_color", Color(0.88, 0.92, 1.0, 0.85))
-	vbox.add_child(hint)
+	var start_btn := Button.new()
+	start_btn.text = "▶ START RUN"
+	start_btn.custom_minimum_size = Vector2(260, 72)
+	start_btn.add_theme_font_size_override("font_size", 22)
+	start_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
+	start_btn.add_theme_stylebox_override("normal", _make_stylebox(Color(0.15, 0.11, 0.24, 0.95), Color(1.0, 0.78, 0.24), 20, 3))
+	start_btn.pressed.connect(func(): emit_signal("start_pressed"))
+	vb.add_child(start_btn)
 
 
 func _build_gameover_overlay() -> void:
 	_gameover_overlay = Control.new()
 	_gameover_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_gameover_overlay.visible = false
-	_gameover_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_gameover_overlay)
 
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.03, 0.02, 0.08, 0.62)
-	_gameover_overlay.add_child(dim)
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.08, 0.04, 0.08, 0.85)
+	_gameover_overlay.add_child(bg)
 
-	var card := PanelContainer.new()
-	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -290
-	card.offset_right = 290
-	card.offset_top = -310
-	card.offset_bottom = 310
-	card.add_theme_stylebox_override("panel", _make_stylebox(Color(0.08, 0.06, 0.16, 0.94), Color(1.0, 0.72, 0.22, 0.90), 28, 4))
-	_gameover_overlay.add_child(card)
+	var mc := MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.add_theme_constant_override("margin_left", 42)
+	mc.add_theme_constant_override("margin_right", 42)
+	mc.add_theme_constant_override("margin_top", 100)
+	mc.add_theme_constant_override("margin_bottom", 100)
+	_gameover_overlay.add_child(mc)
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 18)
-	card.add_child(vb)
+	mc.add_child(vb)
 
-	var header := Label.new()
-	header.text = "RUN COMPLETE"
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_font_size_override("font_size", 42)
-	header.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
-	vb.add_child(header)
+	var go_lbl := Label.new()
+	go_lbl.text = "SANCTUM LINK SEVERED"
+	go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	go_lbl.add_theme_font_size_override("font_size", 26)
+	go_lbl.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35))
+	vb.add_child(go_lbl)
 
 	_go_new_record = Label.new()
-	_go_new_record.text = "★ NEW HIGH SCORE ★"
+	_go_new_record.text = "★ NEW HIGH SCORE! ★"
 	_go_new_record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_go_new_record.add_theme_font_size_override("font_size", 22)
-	_go_new_record.add_theme_color_override("font_color", Color(0.18, 0.96, 1.0))
+	_go_new_record.add_theme_font_size_override("font_size", 18)
+	_go_new_record.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
 	_go_new_record.visible = false
 	vb.add_child(_go_new_record)
 
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 14)
-	vb.add_child(grid)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.10, 0.08, 0.16, 0.95), Color(1.0, 0.75, 0.2), 16, 2))
+	vb.add_child(panel)
 
-	_go_score_val = _add_go_row(grid, "SCORE", "0", Color(0.18, 0.95, 1.0))
-	_go_coins_val = _add_go_row(grid, "GOLD COLLECTED", "0", Color(1.0, 0.84, 0.26))
-	_go_dist_val = _add_go_row(grid, "DISTANCE", "0 m", Color(0.92, 0.92, 0.98))
-	_go_best_val = _add_go_row(grid, "BEST SCORE", "0", Color(1.0, 0.56, 0.24))
+	var dvb := VBoxContainer.new()
+	dvb.add_theme_constant_override("separation", 10)
+	panel.add_child(dvb)
 
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 12)
-	vb.add_child(spacer)
+	_go_score_lbl = Label.new()
+	_go_score_lbl.text = "Score: 0"
+	_go_score_lbl.add_theme_font_size_override("font_size", 18)
+	dvb.add_child(_go_score_lbl)
 
-	var retry_btn := Button.new()
-	retry_btn.text = "PLAY AGAIN"
-	retry_btn.custom_minimum_size = Vector2(360, 88)
-	retry_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	retry_btn.focus_mode = Control.FOCUS_NONE
-	retry_btn.add_theme_font_size_override("font_size", 32)
-	retry_btn.add_theme_color_override("font_color", Color(0.10, 0.06, 0.02))
-	retry_btn.add_theme_stylebox_override("normal", _make_stylebox(Color(1.0, 0.80, 0.22), Color(1.0, 0.95, 0.72), 24, 4))
-	retry_btn.add_theme_stylebox_override("hover", _make_stylebox(Color(1.0, 0.90, 0.42), Color.WHITE, 24, 4))
-	retry_btn.add_theme_stylebox_override("pressed", _make_stylebox(Color(0.90, 0.64, 0.12), Color.WHITE, 24, 4))
-	retry_btn.pressed.connect(func(): restart_pressed.emit())
-	vb.add_child(retry_btn)
+	_go_coins_lbl = Label.new()
+	_go_coins_lbl.text = "Gold Collected: 0"
+	_go_coins_lbl.add_theme_font_size_override("font_size", 16)
+	dvb.add_child(_go_coins_lbl)
 
+	_go_dist_lbl = Label.new()
+	_go_dist_lbl.text = "Distance: 0m"
+	_go_dist_lbl.add_theme_font_size_override("font_size", 16)
+	dvb.add_child(_go_dist_lbl)
 
-func _add_go_row(grid: GridContainer, label_txt: String, val_txt: String, col: Color) -> Label:
-	var k := Label.new()
-	k.text = label_txt
-	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	k.add_theme_font_size_override("font_size", 20)
-	k.add_theme_color_override("font_color", Color(0.80, 0.82, 0.92))
-	grid.add_child(k)
+	_go_best_lbl = Label.new()
+	_go_best_lbl.text = "High Score: 0"
+	_go_best_lbl.add_theme_font_size_override("font_size", 16)
+	dvb.add_child(_go_best_lbl)
 
-	var v := Label.new()
-	v.text = val_txt
-	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	v.add_theme_font_size_override("font_size", 28)
-	v.add_theme_color_override("font_color", col)
-	grid.add_child(v)
-	return v
+	var spc := Control.new()
+	spc.custom_minimum_size = Vector2(0, 20)
+	vb.add_child(spc)
 
-
-func _process(delta: float) -> void:
-	if _flash_alpha > 0.0:
-		_flash_alpha = maxf(0.0, _flash_alpha - delta * 2.8)
-		_flash_rect.color.a = _flash_alpha
-
-	if _subtitle_timer > 0.0:
-		_subtitle_timer -= delta
-		if _subtitle_timer <= 0.0:
-			_subtitle_panel.visible = false
-
-
-func show_flash(col: Color, alpha: float = 0.52) -> void:
-	_flash_rect.color = Color(col.r, col.g, col.b, alpha)
-	_flash_alpha = alpha
-
-
-func show_cue(cue_id: String) -> void:
-	if not _voice_cues.has(cue_id):
-		return
-	var cue: Dictionary = _voice_cues[cue_id]
-	var col := Color.from_string(str(cue.get("color", "#00f0ff")), Color(0.1, 0.9, 1.0))
-	_subtitle_speaker.text = str(cue.get("speaker", "ORACLE")).to_upper()
-	_subtitle_speaker.add_theme_color_override("font_color", col)
-	_subtitle_text.text = str(cue.get("text", ""))
-	_subtitle_panel.visible = true
-	_subtitle_timer = float(cue.get("duration", 2.5))
-
-
-func update_stats(score: int, coins: int, best: int, speed: float) -> void:
-	_score_val.text = str(score)
-	_coin_val.text = str(coins)
-	_best_val.text = str(best)
-	_speed_val.text = "SPD %d m/s" % int(round(speed))
-	_title_best_lbl.text = "HIGH SCORE: %d" % best
-
-
-func update_powerups(shield_ratio: float, magnet_ratio: float, surge_charge: float) -> void:
-	_shield_bar.visible = shield_ratio > 0.0
-	_shield_bar.value = clampf(shield_ratio, 0.0, 1.0)
-	_magnet_bar.visible = magnet_ratio > 0.0
-	_magnet_bar.value = clampf(magnet_ratio, 0.0, 1.0)
-	_surge_bar.value = clampf(surge_charge, 0.0, 1.0)
-	var ready := surge_charge >= 1.0
-	_surge_btn.text = "SURGE!" if ready else "CHARGE"
-	_surge_btn.modulate = Color(1.15, 1.08, 0.85) if ready else Color(0.75, 0.75, 0.82)
+	var restart_btn := Button.new()
+	restart_btn.text = "↺ PLAY AGAIN"
+	restart_btn.custom_minimum_size = Vector2(260, 72)
+	restart_btn.add_theme_font_size_override("font_size", 22)
+	restart_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
+	restart_btn.add_theme_stylebox_override("normal", _make_stylebox(Color(0.15, 0.11, 0.24, 0.95), Color(0.0, 0.94, 1.0), 20, 3))
+	restart_btn.pressed.connect(func(): emit_signal("restart_pressed"))
+	vb.add_child(restart_btn)
 
 
 func set_mode_title(best: int) -> void:
-	_title_best_lbl.text = "HIGH SCORE: %d" % best
-	_title_overlay.visible = true
-	_gameover_overlay.visible = false
-	_touch_dock.visible = false
-	_subtitle_panel.visible = false
+	if _title_best_lbl:
+		_title_best_lbl.text = "HIGH SCORE: %d" % best
+	if _title_overlay:
+		_title_overlay.visible = true
+	if _touch_dock:
+		_touch_dock.visible = false
+	if _power_box:
+		_power_box.visible = false
+	if _gameover_overlay:
+		_gameover_overlay.visible = false
 
 
-func set_mode_playing() -> void:
-	_title_overlay.visible = false
-	_gameover_overlay.visible = false
-	_touch_dock.visible = true
+func show_playing_hud() -> void:
+	if _title_overlay:
+		_title_overlay.visible = false
+	if _gameover_overlay:
+		_gameover_overlay.visible = false
+	if _touch_dock:
+		_touch_dock.visible = true
+	if _power_box:
+		_power_box.visible = true
 
 
-func set_mode_gameover(score: int, coins: int, dist_m: int, best: int, is_new_best: bool) -> void:
-	_touch_dock.visible = false
-	_gameover_overlay.visible = true
-	_go_score_val.text = str(score)
-	_go_coins_val.text = str(coins)
-	_go_dist_val.text = "%d m" % dist_m
-	_go_best_val.text = str(best)
-	_go_new_record.visible = is_new_best
+func show_gameover_popup(score: int, coins: int, dist: int, best: int, is_new: bool) -> void:
+	if _touch_dock:
+		_touch_dock.visible = false
+	if _power_box:
+		_power_box.visible = false
+	if _go_score_lbl:
+		_go_score_lbl.text = "Score: %d" % score
+	if _go_coins_lbl:
+		_go_coins_lbl.text = "Gold Collected: %d" % coins
+	if _go_dist_lbl:
+		_go_dist_lbl.text = "Distance: %dm" % dist
+	if _go_best_lbl:
+		_go_best_lbl.text = "High Score: %d" % best
+	if _go_new_record:
+		_go_new_record.visible = is_new
+	if _gameover_overlay:
+		_gameover_overlay.visible = true
+
+
+func update_stats(score: int, coins: int, best: int, speed: float, shield_t: float = 0.0, magnet_t: float = 0.0, surge_c: float = 0.0) -> void:
+	if _score_lbl:
+		_score_lbl.text = str(score)
+	if _coin_lbl:
+		_coin_lbl.text = str(coins)
+	if _best_lbl:
+		_best_lbl.text = str(best)
+	if _shield_bar:
+		_shield_bar.value = shield_t
+		_shield_bar.get_parent().visible = shield_t > 0.0
+	if _magnet_bar:
+		_magnet_bar.value = magnet_t
+		_magnet_bar.get_parent().visible = magnet_t > 0.0
+	if _surge_btn:
+		if surge_c >= 1.0:
+			_surge_btn.text = "⚡ SURGE READY"
+			_surge_btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.2))
+		else:
+			_surge_btn.text = "⚡ %d%%" % int(surge_c * 100.0)
+			_surge_btn.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
