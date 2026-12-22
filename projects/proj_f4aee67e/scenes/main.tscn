@@ -1,0 +1,20 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.788011, -0.289019, 0.543586, 0, 0.882948, 0.469472, -0.615661, -0.369949, 0.695772, 0, 12, 0)
+light_color = Color(1, 0.78, 0.48, 1)
+light_energy = 2.05
+shadow_enabled = true
+
+[node name="ChaseCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 4.6, 7.8)
+current = true
+fov = 62.0
+far = 260.0
