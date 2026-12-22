@@ -1,7 +1,7 @@
 {
   "project_dir": "projects\/proj_180966a1",
   "build_mode": "game",
-  "app_name": "Shaapit Haveli",
+  "app_name": "Game Phone",
   "duration_frames": "360",
   "workflow": "unbound-godot.yml"
 }
