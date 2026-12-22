@@ -11,7 +11,7 @@ var waypoints: Array[Vector3] = [
 ]
 var current_target_idx: int = 0
 
-func _physics_process(delta: float) -> int:
+func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
@@ -38,5 +38,3 @@ func _physics_process(delta: float) -> int:
 		if collision.get_collider().is_in_group("player"):
 			# Restart level on hit
 			get_tree().reload_current_scene()
-
-	return 0
