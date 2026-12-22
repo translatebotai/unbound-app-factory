@@ -1,10 +1,10 @@
 extends Node3D
 
 ## AUREUS RUNNER 3D - Master Game Controller
-## Builds the rich golden-hour cyber-temple environment, infinite 3-lane
+## Initializes the rich golden-hour cyber-temple environment, infinite 3-lane
 ## obsidian-and-gold bridge pool, ornate fire brazier pillars, floating ruins,
-## NavigationRegion3D deck, obstacle/drone/coin spawner, VFX burst pool,
-## dynamic chase camera with shake, and local ConfigFile high-score saving.
+## obstacle/drone/coin spawner, VFX burst pool, dynamic chase camera with shake,
+## and local ConfigFile high-score persistence.
 
 const SAVE_PATH := "user://aureus_runner_save.cfg"
 const SEGMENT_LENGTH := 16.0
@@ -21,7 +21,6 @@ var _camera: Camera3D
 var _player: SolarGuardianPlayer
 var _hud: AureusHUD
 var _audio: AureusAudioSynth
-var _nav_region: NavigationRegion3D
 var _track_root: Node3D
 var _entities_root: Node3D
 var _vfx_root: Node3D
@@ -45,7 +44,7 @@ var _combo_timer: float = 0.0
 
 var _shield_timer: float = 0.0
 var _magnet_timer: float = 0.0
-var _surge_charge: float = 1.0 # Start with 1 full Solar Surge ready!
+var _surge_charge: float = 1.0
 
 var _spawn_dist_accum: float = 0.0
 var _next_spawn_gap: float = 20.0
@@ -61,7 +60,6 @@ func _ready() -> void:
 	_load_save()
 	_setup_environment_and_lights()
 	_setup_camera()
-	_setup_bridge_physics_and_nav()
 	_setup_track_pool()
 	_setup_floating_ruins()
 	_setup_vfx_pool()
@@ -87,7 +85,6 @@ func _save_data() -> void:
 
 
 func _setup_environment_and_lights() -> void:
-	# Golden-hour dusk cyber-temple atmosphere
 	_world_env = get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if _world_env == null:
 		_world_env = WorldEnvironment.new()
@@ -122,7 +119,6 @@ func _setup_environment_and_lights() -> void:
 	env.fog_aerial_perspective = 0.35
 	_world_env.environment = env
 
-	# Warm low golden directional sunlight casting dynamic real-time shadows
 	_sun_light = get_node_or_null("SunLight") as DirectionalLight3D
 	if _sun_light == null:
 		_sun_light = DirectionalLight3D.new()
@@ -131,32 +127,7 @@ func _setup_environment_and_lights() -> void:
 	_sun_light.light_color = Color(1.0, 0.78, 0.48)
 	_sun_light.light_energy = 2.05
 	_sun_light.shadow_enabled = true
-	_sun_light.shadow_bias = 0.04
-	_sun_light.directional_shadow_max_distance = 75.0
-	_sun_light.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
-
-	# Cool cyan rim fill light from opposite side for dramatic cyber contrast
-	var fill := DirectionalLight3D.new()
-	fill.name = "RimFillLight"
-	fill.light_color = Color(0.28, 0.72, 1.0)
-	fill.light_energy = 0.65
-	fill.shadow_enabled = false
-	fill.rotation_degrees = Vector3(-22.0, 145.0, 0.0)
-	add_child(fill)
-
-	# Giant radiant dusk sun orb hanging cleanly on the far temple horizon
-	var sun_disc := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 22.0
-	sm.height = 44.0
-	sun_disc.mesh = sm
-	var sun_mat := StandardMaterial3D.new()
-	sun_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sun_mat.albedo_color = Color(1.0, 0.66, 0.24)
-	sun_disc.material_override = sun_mat
-	sun_disc.position = Vector3(0.0, 24.0, -165.0)
-	sun_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(sun_disc)
+	_sun_light.transform = Transform3D(Transform3D().basis.rotated(Vector3.UP, 0.6).rotated(Vector3.RIGHT, -0.65), Vector3(0, 12, 0))
 
 
 func _setup_camera() -> void:
@@ -164,230 +135,150 @@ func _setup_camera() -> void:
 	if _camera == null:
 		_camera = Camera3D.new()
 		_camera.name = "ChaseCamera"
+		_camera.current = true
+		_camera.fov = 62.0
+		_camera.far = 260.0
 		add_child(_camera)
-	_camera.current = true
-	_camera.fov = 62.0
-	_camera.far = 260.0
-	_camera.position = Vector3(2.8, 3.8, 6.2)
-	_camera.look_at(Vector3(0.0, 1.6, -12.0), Vector3.UP)
 
 
-func _setup_bridge_physics_and_nav() -> void:
-	# Continuous solid CollisionShape3D floor + side walls so player never sinks or clips
-	var bridge_col := StaticBody3D.new()
-	bridge_col.name = "BridgeCollider"
-	add_child(bridge_col)
-
-	var floor_cs := CollisionShape3D.new()
-	var floor_box := BoxShape3D.new()
-	floor_box.size = Vector3(11.0, 1.0, 40.0)
-	floor_cs.shape = floor_box
-	floor_cs.position = Vector3(0.0, -0.5, 0.0)
-	bridge_col.add_child(floor_cs)
-
-	var wall_box := BoxShape3D.new()
-	wall_box.size = Vector3(0.8, 6.0, 40.0)
-	for s in [-1.0, 1.0]:
-		var wcs := CollisionShape3D.new()
-		wcs.shape = wall_box
-		wcs.position = Vector3(4.9 * s, 2.5, 0.0)
-		bridge_col.add_child(wcs)
-
-	# NavigationRegion3D deck used by Sentinel Drones' NavigationAgent3D
-	_nav_region = NavigationRegion3D.new()
-	_nav_region.name = "BridgeNavRegion"
-	var nav_mesh := NavigationMesh.new()
-	nav_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
-	nav_mesh.vertices = PackedVector3Array([
-		Vector3(-4.2, 0.0, 20.0),
-		Vector3(4.2, 0.0, 20.0),
-		Vector3(4.2, 0.0, -140.0),
-		Vector3(-4.2, 0.0, -140.0),
-	])
-	_nav_region.navigation_mesh = nav_mesh
-	add_child(_nav_region)
-
+func _setup_track_pool() -> void:
 	_track_root = Node3D.new()
 	_track_root.name = "TrackRoot"
 	add_child(_track_root)
 
-	_entities_root = Node3D.new()
-	_entities_root.name = "EntitiesRoot"
-	add_child(_entities_root)
+	for i in range(SEGMENT_COUNT):
+		var seg := _create_track_segment()
+		seg.position = Vector3(0.0, 0.0, -float(i) * SEGMENT_LENGTH)
+		_track_root.add_child(seg)
+		_segments.append(seg)
 
+
+func _create_track_segment() -> Node3D:
+	var seg := Node3D.new()
+	var bridge := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(9.2, 0.6, SEGMENT_LENGTH)
+	bridge.mesh = box
+	bridge.material_override = AureusMaterials.get_mat("obsidian_stone")
+	bridge.position = Vector3(0.0, -0.3, -SEGMENT_LENGTH * 0.5)
+	bridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	seg.add_child(bridge)
+
+	var bridge_col := StaticBody3D.new()
+	var col_shape := CollisionShape3D.new()
+	var col_box := BoxShape3D.new()
+	col_box.size = Vector3(9.2, 0.6, SEGMENT_LENGTH)
+	col_shape.shape = col_box
+	bridge_col.add_child(col_shape)
+	bridge_col.position = bridge.position
+	seg.add_child(bridge_col)
+
+	var rail_mesh := BoxMesh.new()
+	rail_mesh.size = Vector3(0.22, 0.35, SEGMENT_LENGTH)
+	for rx in [-4.6, 4.6]:
+		var rail := MeshInstance3D.new()
+		rail.mesh = rail_mesh
+		rail.material_override = AureusMaterials.get_mat("gold_metal")
+		rail.position = Vector3(rx, 0.05, -SEGMENT_LENGTH * 0.5)
+		seg.add_child(rail)
+
+	for pz in [-6.0, 0.0, 6.0]:
+		var pillar := MeshInstance3D.new()
+		var pmesh := BoxMesh.new()
+		pmesh.size = Vector3(0.65, 2.8, 0.65)
+		pillar.mesh = pmesh
+		pillar.material_override = AureusMaterials.get_mat("obsidian_pillar")
+		for px in [-4.9, 4.9]:
+			var pil_inst := pillar.duplicate() as MeshInstance3D
+			pil_inst.position = Vector3(px, 1.1, pz)
+			seg.add_child(pil_inst)
+
+			var fire := MeshInstance3D.new()
+			var fmesh := SphereMesh.new()
+			fmesh.radius = 0.22
+			fmesh.height = 0.44
+			fire.mesh = fmesh
+			fire.material_override = AureusMaterials.get_mat("fire_core")
+			fire.position = Vector3(px, 2.6, pz)
+			seg.add_child(fire)
+			_flames.append(fire)
+
+	return seg
+
+
+func _setup_floating_ruins() -> void:
+	var ruins_root := Node3D.new()
+	ruins_root.name = "FloatingRuins"
+	add_child(ruins_root)
+
+	var rmesh := BoxMesh.new()
+	rmesh.size = Vector3(6.0, 4.0, 8.0)
+	for i in range(8):
+		var mi := MeshInstance3D.new()
+		mi.mesh = rmesh
+		mi.material_override = AureusMaterials.get_mat("obsidian_stone")
+		var side := 1.0 if i % 2 == 0 else -1.0
+		mi.position = Vector3(side * _rng.randf_range(16.0, 28.0), _rng.randf_range(4.0, 14.0), -float(i) * 32.0 - _rng.randf_range(0.0, 15.0))
+		mi.rotation_degrees = Vector3(_rng.randf_range(-15.0, 15.0), _rng.randf_range(-30.0, 30.0), _rng.randf_range(-10.0, 10.0))
+		ruins_root.add_child(mi)
+		_floating_ruins.append(mi)
+
+
+func _setup_vfx_pool() -> void:
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "VFXRoot"
 	add_child(_vfx_root)
 
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0, 1, 0)
+	pmat.spread = 75.0
+	pmat.initial_velocity_min = 4.0
+	pmat.initial_velocity_max = 9.0
+	pmat.gravity = Vector3(0, -14.0, 0)
+	pmat.scale_min = 0.12
+	pmat.scale_max = 0.28
+	pmat.color = Color(1.0, 0.85, 0.35)
 
-func _setup_track_pool() -> void:
-	var deck_mesh := BoxMesh.new()
-	deck_mesh.size = Vector3(9.0, 0.72, SEGMENT_LENGTH + 0.04)
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.08
+	mesh.height = 0.16
 
-	var under_mesh := BoxMesh.new()
-	under_mesh.size = Vector3(6.6, 1.35, SEGMENT_LENGTH + 0.04)
-
-	var curb_mesh := BoxMesh.new()
-	curb_mesh.size = Vector3(0.68, 0.52, SEGMENT_LENGTH + 0.04)
-
-	var gold_rail := BoxMesh.new()
-	gold_rail.size = Vector3(0.18, 0.22, SEGMENT_LENGTH + 0.04)
-
-	var lane_strip := BoxMesh.new()
-	lane_strip.size = Vector3(0.10, 0.04, SEGMENT_LENGTH)
-
-	var energy_bar := BoxMesh.new()
-	energy_bar.size = Vector3(0.08, 0.08, SEGMENT_LENGTH - 1.2)
-
-	var pillar_base := BoxMesh.new()
-	pillar_base.size = Vector3(1.18, 0.65, 1.18)
-	var pillar_shaft := BoxMesh.new()
-	pillar_shaft.size = Vector3(0.84, 3.8, 0.84)
-	var pillar_cap := BoxMesh.new()
-	pillar_cap.size = Vector3(1.26, 0.42, 1.26)
-	var bowl_mesh := CylinderMesh.new()
-	bowl_mesh.top_radius = 0.58
-	bowl_mesh.bottom_radius = 0.26
-	bowl_mesh.height = 0.42
-	bowl_mesh.radial_segments = 8
-	var flame_mesh := CylinderMesh.new()
-	flame_mesh.top_radius = 0.02
-	flame_mesh.bottom_radius = 0.30
-	flame_mesh.height = 0.92
-	flame_mesh.radial_segments = 8
-
-	for i in range(SEGMENT_COUNT):
-		var seg := Node3D.new()
-		seg.position = Vector3(0.0, 0.0, 14.0 - float(i) * SEGMENT_LENGTH)
-		_track_root.add_child(seg)
-
-		# Carved obsidian temple deck
-		_add_static_mesh(seg, deck_mesh, "obsidian_deck", Vector3(0.0, -0.36, 0.0))
-		_add_static_mesh(seg, under_mesh, "bronze_dark", Vector3(0.0, -1.25, 0.0))
-
-		# Glowing lane divider cyber-circuit strips
-		for lx in [-1.3, 1.3]:
-			_add_static_mesh(seg, lane_strip, "cyan_rail", Vector3(lx, 0.015, 0.0), false)
-
-		# Raised side curbs + metallic gold trim rails + cyan energy guard rail
-		for s in [-1.0, 1.0]:
-			_add_static_mesh(seg, curb_mesh, "obsidian_pillar", Vector3(4.36 * s, 0.20, 0.0))
-			_add_static_mesh(seg, gold_rail, "gold_metal", Vector3(4.06 * s, 0.48, 0.0))
-			_add_static_mesh(seg, energy_bar, "cyan_rail", Vector3(4.36 * s, 1.18, 0.0), false)
-
-			# Ornate temple side pillar with golden fire brazier
-			var pz := -SEGMENT_LENGTH * 0.25
-			_add_static_mesh(seg, pillar_base, "bronze_dark", Vector3(4.95 * s, 0.32, pz))
-			_add_static_mesh(seg, pillar_shaft, "obsidian_pillar", Vector3(4.95 * s, 2.50, pz))
-			_add_static_mesh(seg, pillar_cap, "gold_metal", Vector3(4.95 * s, 4.48, pz))
-			_add_static_mesh(seg, bowl_mesh, "gold_metal", Vector3(4.95 * s, 4.86, pz))
-
-			var flame := Node3D.new()
-			flame.position = Vector3(4.95 * s, 5.42, pz)
-			seg.add_child(flame)
-			_add_static_mesh(flame, flame_mesh, "fire_core", Vector3.ZERO, false)
-			_add_static_mesh(flame, flame_mesh, "fire_tip", Vector3(0, -0.14, 0), false).scale = Vector3(0.55, 0.65, 0.55)
-			_flames.append(flame)
-
-		# Warm point light on alternating segments (mobile-friendly light budget)
-		if i % 3 == 0:
-			var pl := OmniLight3D.new()
-			pl.light_color = Color(1.0, 0.62, 0.22)
-			pl.light_energy = 2.6
-			pl.omni_range = 14.0
-			pl.shadow_enabled = false
-			pl.position = Vector3(0.0, 5.6, -SEGMENT_LENGTH * 0.25)
-			seg.add_child(pl)
-
-		_segments.append(seg)
-
-
-func _setup_floating_ruins() -> void:
-	var obelisk_mesh := BoxMesh.new()
-	obelisk_mesh.size = Vector3(3.2, 16.0, 3.2)
-	var cap_mesh := PrismMesh.new()
-	cap_mesh.size = Vector3(4.0, 4.2, 4.0)
-	var rune_ring := TorusMesh.new()
-	rune_ring.inner_radius = 2.6
-	rune_ring.outer_radius = 3.1
-
-	for i in range(18):
-		var r := Node3D.new()
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var dist_x := _rng.randf_range(12.5, 32.0) * side
-		var height_y := _rng.randf_range(-10.0, 12.0)
-		var pos_z := -float(i) * 10.5 - 12.0
-		r.position = Vector3(dist_x, height_y, pos_z)
-		r.rotation_degrees = Vector3(_rng.randf_range(-8, 8), _rng.randf_range(0, 360), _rng.randf_range(-10, 10))
-		r.set_meta("base_y", height_y)
-		r.set_meta("phase", _rng.randf_range(0.0, TAU))
-		add_child(r)
-
-		var scl := _rng.randf_range(0.65, 1.55)
-		r.scale = Vector3.ONE * scl
-		_add_static_mesh(r, obelisk_mesh, "ruin_stone", Vector3.ZERO, false)
-		_add_static_mesh(r, cap_mesh, "obsidian_pillar", Vector3(0, 10.0, 0), false)
-		if i % 2 == 0:
-			_add_static_mesh(r, rune_ring, "gold_metal", Vector3(0, 3.0, 0), false)
-			_add_static_mesh(r, rune_ring, "cyan_rail", Vector3(0, -1.5, 0), false).scale = Vector3(0.85, 0.85, 0.85)
-		_floating_ruins.append(r)
-
-
-func _setup_vfx_pool() -> void:
-	for _i in range(8):
+	for i in range(6):
 		var gp := GPUParticles3D.new()
-		gp.one_shot = true
+		gp.process_material = pmat
+		gp.draw_pass_1 = mesh
 		gp.emitting = false
-		gp.amount = 20
-		gp.lifetime = 0.45
-		gp.explosiveness = 0.96
-
-		var pm := ParticleProcessMaterial.new()
-		pm.direction = Vector3(0, 1, 0)
-		pm.spread = 180.0
-		pm.initial_velocity_min = 4.0
-		pm.initial_velocity_max = 10.5
-		pm.gravity = Vector3(0.0, -12.0, 0.0)
-		pm.scale_min = 0.08
-		pm.scale_max = 0.22
-		gp.process_material = pm
-
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.16, 0.16, 0.16)
-		sm.material = AureusMaterials.get_mat("spark_gold")
-		gp.draw_pass_1 = sm
+		gp.one_shot = true
+		gp.explosiveness = 0.95
+		gp.amount = 24
+		gp.lifetime = 0.65
 		_vfx_root.add_child(gp)
 		_burst_pool.append(gp)
 
 
-func _play_burst(pos: Vector3, mat_key: String) -> void:
+func _spawn_burst(pos: Vector3, gold: bool = true) -> void:
 	for gp in _burst_pool:
 		if not gp.emitting:
-			gp.global_position = pos
-			(gp.draw_pass_1 as BoxMesh).material = AureusMaterials.get_mat(mat_key)
+			gp.position = pos
+			if not gold and gp.process_material is ParticleProcessMaterial:
+				(gp.process_material as ParticleProcessMaterial).color = Color(0.2, 0.9, 1.0)
 			gp.restart()
 			gp.emitting = true
 			return
 
 
-func _add_static_mesh(parent: Node3D, mesh: Mesh, mat_key: String, pos: Vector3, cast_sh: bool = true) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = AureusMaterials.get_mat(mat_key)
-	mi.position = pos
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
-
-
 func _setup_player() -> void:
+	_entities_root = Node3D.new()
+	_entities_root.name = "EntitiesRoot"
+	add_child(_entities_root)
+
 	_player = SolarGuardianPlayer.new()
 	_player.name = "SolarGuardian"
 	add_child(_player)
-	_player.lane_changed.connect(func(_lane): _audio.play_lane_shift())
-	_player.jumped.connect(func(): _audio.play_jump())
-	_player.landed.connect(func(): _audio.play_land())
-	_player.powerup_requested.connect(_activate_solar_surge)
+	_player.lane_changed.connect(_on_player_lane_changed)
+	_player.jumped.connect(_on_player_jumped)
+	_player.landed.connect(_on_player_landed)
+	_player.powerup_requested.connect(_on_player_powerup_requested)
 
 
 func _setup_audio() -> void:
@@ -398,327 +289,301 @@ func _setup_audio() -> void:
 
 func _setup_hud() -> void:
 	_hud = AureusHUD.new()
-	_hud.name = "HUD"
+	_hud.name = "AureusHUD"
 	add_child(_hud)
-	_hud.start_pressed.connect(_start_game)
-	_hud.restart_pressed.connect(_start_game)
-	_hud.left_pressed.connect(func(): _player.move_left())
-	_hud.right_pressed.connect(func(): _player.move_right())
-	_hud.jump_pressed.connect(func(): _player.trigger_jump())
-	_hud.surge_pressed.connect(_activate_solar_surge)
+	_hud.start_pressed.connect(_on_start_game)
+	_hud.restart_pressed.connect(_on_restart_game)
+	_hud.left_pressed.connect(func(): if _state == "playing": _player.shift_lane(-1))
+	_hud.right_pressed.connect(func(): if _state == "playing": _player.shift_lane(1))
+	_hud.jump_pressed.connect(func(): if _state == "playing": _player.try_jump())
+	_hud.surge_pressed.connect(_on_surge_triggered)
 	_hud.mute_toggled.connect(func(m): _audio.muted = m)
 
 
-func _start_game() -> void:
+func _on_start_game() -> void:
+	if _state != "title":
+		return
 	_audio.play_button()
-	_clear_entities()
-
 	_state = "playing"
-	_speed = BASE_SPEED
 	_distance = 0.0
 	_score = 0.0
 	_coins = 0
+	_speed = BASE_SPEED
 	_coin_combo = 0
 	_combo_timer = 0.0
 	_shield_timer = 0.0
 	_magnet_timer = 0.0
-	_surge_charge = 1.0 # Ready immediately for instant action!
+	_surge_charge = 1.0
 	_spawn_dist_accum = 0.0
 	_next_spawn_gap = 18.0
 	_speed_tier_1_shown = false
 	_speed_tier_2_shown = false
-	_shake_trauma = 0.0
 
-	_player.is_demo_mode = false
-	_player.reset_runner()
-	_hud.set_mode_playing()
-	_hud.update_stats(0, 0, _high_score, _speed)
-	_hud.update_powerups(0.0, 0.0, _surge_charge)
-	_hud.show_cue("intro_start")
-
-	# Seed welcoming initial coin trail so the player gets immediate reward
-	_spawn_coin_line(0, -24.0, 5)
-	_spawn_wave(-48.0)
-	_spawn_wave(-74.0)
-
-
-func _activate_solar_surge() -> void:
-	if _state != "playing":
-		return
-	if _surge_charge < 1.0:
-		return
-	_surge_charge = 0.0
-	_shield_timer = POWERUP_DURATION
-	_magnet_timer = POWERUP_DURATION
-	_player.set_shield_visual(true)
-	_player.set_magnet_visual(true)
-	_audio.play_powerup()
-	_play_burst(_player.global_position + Vector3(0, 1.1, 0), "spark_cyan")
-	_hud.show_flash(Color(0.25, 0.92, 1.0), 0.32)
-	_hud.show_cue("surge_combo")
-
-
-func _clear_entities() -> void:
 	for e in _entities:
-		if is_instance_valid(e):
-			e.queue_free()
+		e.queue_free()
 	_entities.clear()
 
-
-func _spawn_entity(e_type: String, lane: int, z_pos: float) -> void:
-	var unit := AureusEnemyUnit.new()
-	unit.setup(e_type, lane, Vector3(float(lane) * LANE_WIDTH, 0.0, z_pos))
-	_entities_root.add_child(unit)
-	_entities.append(unit)
-
-
-func _spawn_coin_line(lane: int, start_z: float, count: int) -> void:
-	for i in range(count):
-		_spawn_entity("coin", lane, start_z - float(i) * 2.55)
+	_player.is_demo_mode = false
+	_player.is_dead = false
+	_player.position = Vector3(0.0, 0.05, 0.0)
+	_hud.show_playing_hud()
+	_hud.show_subtitle("intro_start")
 
 
-func _spawn_wave(z_pos: float) -> void:
-	var lanes := [-1, 0, 1]
-	lanes.shuffle()
-	var open_lane: int = lanes[0]
-	var obs_lane_1: int = lanes[1]
-	var obs_lane_2: int = lanes[2]
+func _on_restart_game() -> void:
+	_audio.play_button()
+	_on_start_game()
 
-	# Primary obstacle (always solvable!)
-	var roll := _rng.randf()
-	if roll < 0.36:
-		_spawn_entity("fire_barrier", obs_lane_1, z_pos)
-		_spawn_entity("coin", obs_lane_1, z_pos) # Rewarding jump arc coin
-	elif roll < 0.70:
-		_spawn_entity("rune_wall", obs_lane_1, z_pos)
-	else:
-		_spawn_entity("sentinel_drone", obs_lane_1, z_pos)
 
-	# Secondary obstacle at slightly higher intensity (never blocks all 3 lanes!)
-	var second_chance := clampf((_speed - 19.0) / 36.0 + 0.32, 0.32, 0.76)
-	if _rng.randf() < second_chance:
-		var r2 := _rng.randf()
-		if r2 < 0.45:
-			_spawn_entity("fire_barrier", obs_lane_2, z_pos)
-		elif r2 < 0.78:
-			_spawn_entity("rune_wall", obs_lane_2, z_pos)
-		else:
-			_spawn_entity("sentinel_drone", obs_lane_2, z_pos - 4.0)
+func _on_player_lane_changed(new_lane: int) -> void:
+	_audio.play_lane_shift()
 
-	# Gold coins trail along the safe open lane
-	if _rng.randf() < 0.85:
-		_spawn_coin_line(open_lane, z_pos + 3.0, _rng.randi_range(3, 5))
 
-	# Periodic collectible power-up orbs
-	if _rng.randf() < 0.24:
-		var p_type := "shield_orb" if _rng.randf() < 0.5 else "magnet_orb"
-		_spawn_entity(p_type, open_lane, z_pos - 10.5)
+func _on_player_jumped() -> void:
+	_audio.play_jump()
+
+
+func _on_player_landed() -> void:
+	_audio.play_land()
+
+
+func _on_player_powerup_requested() -> void:
+	if _surge_charge >= 1.0:
+		_on_surge_triggered()
+
+
+func _on_surge_triggered() -> void:
+	if _surge_charge < 1.0 or _state != "playing":
+		return
+	_surge_charge = 0.0
+	_shield_timer = POWERUP_DURATION * 1.5
+	_magnet_timer = POWERUP_DURATION * 1.5
+	_player.set_shield(true)
+	_player.set_magnet(true)
+	_audio.play_powerup()
+	_audio.play_shield_break() # placeholder surge punch
+	_hud.show_subtitle("surge_combo")
+	_hud.flash_screen(Color(1.0, 0.75, 0.2, 0.45))
+	_shake_trauma = 0.65
 
 
 func _process(delta: float) -> void:
 	_time_sec += delta
-	var move_speed := _speed if _state != "gameover" else lerpf(6.0, 0.0, 1.0)
-	if _state == "title":
-		move_speed = 16.0
 
-	_player.current_speed = move_speed
-	_animate_track(delta, move_speed)
-	_animate_ruins(delta, move_speed * 0.55)
-	_update_camera(delta)
+	# Subtle ambient flame flicker
+	var flicker := 1.0 + sin(_time_sec * 14.0) * 0.25
+	for f in _flames:
+		f.scale = Vector3.ONE * flicker
 
 	if _state != "playing":
+		# Rotate camera gently around scene in title screen
+		if _state == "title" and _camera:
+			var ang := _time_sec * 0.35
+			_camera.position = Vector3(cos(ang) * 9.0, 4.8, sin(ang) * 9.0 + 3.0)
+			_camera.look_at(Vector3(0, 1.2, -4.0))
 		return
 
 	# Progressive speed ramp
-	_distance += move_speed * delta
-	_speed = minf(MAX_SPEED, BASE_SPEED + _distance * 0.0155)
-	_score += move_speed * delta * 1.4
+	if _speed < MAX_SPEED:
+		_speed = minf(MAX_SPEED, BASE_SPEED + (_distance * 0.012))
 
-	if not _speed_tier_1_shown and _speed >= 28.0:
+	var moved := _speed * delta
+	_distance += moved
+	_score += moved * (1.0 + (_speed - BASE_SPEED) * 0.08)
+
+	# Speed tier announcements & audio cues
+	if _speed >= 32.0 and not _speed_tier_1_shown:
 		_speed_tier_1_shown = true
-		_hud.show_cue("speed_tier_1")
-	elif not _speed_tier_2_shown and _speed >= 37.0:
+		_hud.show_subtitle("speed_tier_1")
+	if _speed >= 40.0 and not _speed_tier_2_shown:
 		_speed_tier_2_shown = true
-		_hud.show_cue("speed_tier_2")
+		_hud.show_subtitle("speed_tier_2")
 
-	# Timers
+	# Power-up timers
+	if _shield_timer > 0.0:
+		_shield_timer -= delta
+		if _shield_timer <= 0.0:
+			_player.set_shield(false)
+	if _magnet_timer > 0.0:
+		_magnet_timer -= delta
+		if _magnet_timer <= 0.0:
+			_player.set_magnet(false)
+
+	# Combo decay
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
 		if _combo_timer <= 0.0:
 			_coin_combo = 0
 
-	if _shield_timer > 0.0:
-		_shield_timer = maxf(0.0, _shield_timer - delta)
-		if _shield_timer <= 0.0:
-			_player.set_shield_visual(false)
+	# Move infinite track segments
+	for seg in _segments:
+		seg.position.z += moved
+		if seg.position.z > SEGMENT_LENGTH:
+			seg.position.z -= SEGMENT_LENGTH * float(SEGMENT_COUNT)
 
-	if _magnet_timer > 0.0:
-		_magnet_timer = maxf(0.0, _magnet_timer - delta)
-		if _magnet_timer <= 0.0:
-			_player.set_magnet_visual(false)
+	# Move floating ruins
+	for mi in _floating_ruins:
+		mi.position.z += moved * 0.75
+		if mi.position.z > 20.0:
+			mi.position.z -= 256.0
 
-	# Wave spawning
-	_spawn_dist_accum += move_speed * delta
+	# Spawn obstacles & collectibles
+	_spawn_dist_accum += moved
 	if _spawn_dist_accum >= _next_spawn_gap:
 		_spawn_dist_accum = 0.0
-		_next_spawn_gap = clampf(_rng.randf_range(19.0, 26.0) + (_speed - BASE_SPEED) * 0.34, 19.0, 32.0)
-		_spawn_wave(-116.0)
+		_spawn_wave()
+		_next_spawn_gap = _rng.randf_range(16.0, 26.0)
 
 	# Update entities & check collisions
-	_update_entities(delta, move_speed)
-
-	var int_score := int(_score)
-	_hud.update_stats(int_score, _coins, maxi(_high_score, int_score), _speed)
-	_hud.update_powerups(_shield_timer / POWERUP_DURATION, _magnet_timer / POWERUP_DURATION, _surge_charge)
-
-
-func _animate_track(delta: float, move_speed: float) -> void:
-	var total_len := float(SEGMENT_COUNT) * SEGMENT_LENGTH
-	for seg in _segments:
-		seg.position.z += move_speed * delta
-		if seg.position.z > 24.0:
-			seg.position.z -= total_len
-
-	# Subtle animated fire brazier flicker
-	for i in range(_flames.size()):
-		var f := _flames[i]
-		var s := 0.88 + sin(_time_sec * 16.0 + float(i) * 1.9) * 0.16
-		f.scale = Vector3(1.0, s, 1.0)
-		f.rotation.y += delta * 2.5
-
-
-func _animate_ruins(delta: float, drift_speed: float) -> void:
-	for r in _floating_ruins:
-		r.position.z += drift_speed * delta
-		var base_y: float = float(r.get_meta("base_y"))
-		var ph: float = float(r.get_meta("phase"))
-		r.position.y = base_y + sin(_time_sec * 0.9 + ph) * 1.2
-		r.rotation.y += delta * 0.08
-		if r.position.z > 30.0:
-			r.position.z -= 195.0
-
-
-func _update_entities(delta: float, move_speed: float) -> void:
 	var p_pos := _player.global_position
-	var i := _entities.size() - 1
-	while i >= 0:
-		var e := _entities[i]
-		if not is_instance_valid(e):
-			_entities.remove_at(i)
-			i -= 1
-			continue
+	var p_rect_min := Vector3(p_pos.x - 0.42, p_pos.y, p_pos.z - 0.35)
+	var p_rect_max := Vector3(p_pos.x + 0.42, p_pos.y + 1.85, p_pos.z + 0.35)
 
-		e.update_entity(delta, move_speed, _time_sec)
+	var e_idx := _entities.size() - 1
+	while e_idx >= 0:
+		var ent := _entities[e_idx]
+		ent.position.z += moved
 
-		# Magnet attraction pull on nearby gold coins
-		if _magnet_timer > 0.0 and e.entity_type == "coin" and e.position.z > -18.0 and e.position.z < 2.0:
-			var target := Vector3(p_pos.x, p_pos.y + 0.9, p_pos.z)
-			e.position = e.position.lerp(target, minf(1.0, delta * 14.0))
+		# Magnet effect
+		if _magnet_timer > 0.0 and ent.entity_type == "coin" and not ent.consumed:
+			var to_player := _player.global_position - ent.global_position
+			if to_player.length() < 7.5:
+				ent.position = ent.position.move_toward(_player.global_position, moved * 2.8)
 
-		if e.overlaps_player(p_pos):
-			_handle_entity_hit(e)
+		# Check collision
+		if not ent.consumed:
+			var ent_pos := ent.global_position
+			var hit_r := ent.hit_radius_x
+			var hit_h := ent.hit_height
+			var in_x := absf(p_pos.x - ent_pos.x) < (hit_r + 0.35)
+			var in_z := absf(p_pos.z - ent_pos.z) < (ent.hit_depth + 0.35)
+			var in_y := (p_pos.y + 1.7) >= ent_pos.y and p_pos.y <= (ent_pos.y + hit_h)
 
-		if e.consumed or e.position.z > 14.0:
-			e.queue_free()
-			_entities.remove_at(i)
-		i -= 1
+			if in_x and in_z and in_y:
+				if ent.entity_type == "coin":
+					ent.consumed = true
+					ent.queue_free()
+					_entities.remove_at(e_idx)
+					_coins += 1
+					_total_coins += 1
+					_coin_combo += 1
+					_combo_timer = 2.5
+					_score += 150.0 * float(clampi(_coin_combo, 1, 5))
+					_spawn_burst(ent_pos, true)
+					_audio.play_coin(1.0 + float(_coin_combo) * 0.05)
+					if _surge_charge < 1.0:
+						_surge_charge = minf(1.0, _surge_charge + (1.0 / SURGE_COINS_NEEDED))
+
+				elif ent.entity_type == "shield_orb":
+					ent.consumed = true
+					ent.queue_free()
+					_entities.remove_at(e_idx)
+					_shield_timer = POWERUP_DURATION
+					_player.set_shield(true)
+					_audio.play_powerup()
+					_hud.show_subtitle("shield_active")
+					_spawn_burst(ent_pos, false)
+
+				elif ent.entity_type == "magnet_orb":
+					ent.consumed = true
+					ent.queue_free()
+					_entities.remove_at(e_idx)
+					_magnet_timer = POWERUP_DURATION
+					_player.set_magnet(true)
+					_audio.play_powerup()
+					_hud.show_subtitle("magnet_active")
+					_spawn_burst(ent_pos, false)
+
+				else:
+					# Obstacle hit!
+					if _shield_timer > 0.0:
+						_shield_timer = 0.0
+						_player.set_shield(false)
+						ent.consumed = true
+						ent.queue_free()
+						_entities.remove_at(e_idx)
+						_audio.play_shield_break()
+						_hud.show_subtitle("shield_break")
+						_hud.flash_screen(Color(0.2, 0.9, 1.0, 0.4))
+						_shake_trauma = 0.5
+					elif ent.is_jumpable and _player.velocity.y > 0.1 and p_pos.y > (ent_pos.y + 0.6):
+						# Cleared jumpable obstacle!
+						pass
+					else:
+						# Fatal crash
+						_trigger_game_over()
+						break
+
+		if ent.position.z > 12.0:
+			ent.queue_free()
+			_entities.remove_at(e_idx)
+		e_idx -= 1
+
+	# Update camera chase & screen shake
+	if _camera and _player:
+		var target_cam_pos := Vector3(_player.position.x * 0.4, 4.4, _player.position.z + 7.6)
+		_camera.position = _camera.position.lerp(target_cam_pos, 10.0 * delta)
+		if _shake_trauma > 0.0:
+			_shake_trauma = maxf(0.0, _shake_trauma - delta * 1.8)
+			var sh := _shake_trauma * _shake_trauma
+			_camera.h_offset = (_rng.randf() * 2.0 - 1.0) * sh * 0.35
+			_camera.v_offset = (_rng.randf() * 2.0 - 1.0) * sh * 0.35
+		else:
+			_camera.h_offset = 0.0
+			_camera.v_offset = 0.0
+
+	_hud.update_stats(int(_score), _coins, _high_score, _speed, _shield_timer, _magnet_timer, _surge_charge)
 
 
-func _handle_entity_hit(e: AureusEnemyUnit) -> void:
-	e.consumed = true
-	match e.entity_type:
-		"coin":
-			_coins += 1
-			_total_coins += 1
-			_score += 25.0
-			_coin_combo = mini(_coin_combo + 1, 10)
-			_combo_timer = 1.6
-			_surge_charge = minf(1.0, _surge_charge + (1.0 / float(SURGE_COINS_NEEDED)))
-			_audio.play_coin(0.95 + float(_coin_combo) * 0.06)
-			_play_burst(e.global_position + Vector3(0, 0.9, 0), "spark_gold")
-		"shield_orb":
-			_shield_timer = POWERUP_DURATION
-			_player.set_shield_visual(true)
-			_audio.play_powerup()
-			_play_burst(e.global_position + Vector3(0, 1.1, 0), "spark_cyan")
-			_hud.show_flash(Color(0.18, 0.92, 1.0), 0.25)
-			_hud.show_cue("shield_active")
-		"magnet_orb":
-			_magnet_timer = POWERUP_DURATION
-			_player.set_magnet_visual(true)
-			_audio.play_powerup()
-			_play_burst(e.global_position + Vector3(0, 1.1, 0), "spark_gold")
-			_hud.show_flash(Color(1.0, 0.80, 0.22), 0.22)
-			_hud.show_cue("magnet_active")
-		"fire_barrier", "rune_wall", "sentinel_drone":
-			if _shield_timer > 0.0:
-				# Smash right through obstacle with Aegis Shield!
-				_shield_timer = 0.0
-				_player.set_shield_visual(false)
-				_shake_trauma = 0.55
-				_score += 100.0
-				_audio.play_shield_break()
-				_play_burst(e.global_position + Vector3(0, 1.2, 0), "spark_cyan")
-				_hud.show_flash(Color(0.20, 0.92, 1.0), 0.42)
-				_hud.show_cue("shield_break")
-			else:
-				_trigger_gameover(e.global_position)
+func _spawn_wave() -> void:
+	var lane_choices := [-1, 0, 1]
+	lane_choices.shuffle()
+	var main_lane := lane_choices[0]
+	var obs_type := "fire_barrier"
+	var r := _rng.randf()
+	if r < 0.32:
+		obs_type = "rune_wall"
+	elif r < 0.62:
+		obs_type = "sentinel_drone"
+
+	var z_spawn := -130.0
+	var ent := AureusEnemyUnit.new()
+	_entities_root.add_child(ent)
+	ent.setup(obs_type, main_lane, Vector3(float(main_lane) * LANE_WIDTH, 0, z_spawn))
+	_entities.append(ent)
+
+	# Spawn supporting coins in adjacent lane
+	if _rng.randf() < 0.8:
+		var coin_lane := -main_lane if main_lane != 0 else (1 if _rng.randf() > 0.5 else -1)
+		for i in range(4):
+			var cent := AureusEnemyUnit.new()
+			_entities_root.add_child(cent)
+			cent.setup("coin", coin_lane, Vector3(float(coin_lane) * LANE_WIDTH, 0.4, z_spawn - float(i) * 2.2))
+			_entities.append(cent)
+
+	# Chance to spawn powerup orb
+	if _rng.randf() < 0.22:
+		var pow_type := "shield_orb" if _rng.randf() > 0.5 else "magnet_orb"
+		var pow_lane := 0 if main_lane != 0 else (1 if _rng.randf() > 0.5 else -1)
+		var pent := AureusEnemyUnit.new()
+		_entities_root.add_child(pent)
+		pent.setup(pow_type, pow_lane, Vector3(float(pow_lane) * LANE_WIDTH, 0.5, z_spawn - 8.0))
+		_entities.append(pent)
 
 
-func _trigger_gameover(hit_pos: Vector3) -> void:
+func _trigger_game_over() -> void:
 	_state = "gameover"
-	_shake_trauma = 1.0
-	_player.die()
+	_player.is_dead = true
 	_audio.play_crash()
-	_play_burst(hit_pos + Vector3(0, 1.1, 0), "spark_fire")
-	_hud.show_flash(Color(1.0, 0.28, 0.14), 0.62)
-	_hud.show_cue("game_over")
+	_hud.show_subtitle("game_over")
+	_hud.flash_screen(Color(1.0, 0.2, 0.15, 0.6))
+	_shake_trauma = 0.9
 
 	var final_score := int(_score)
-	var is_new_best := final_score > _high_score
-	if is_new_best:
+	var is_new := false
+	if final_score > _high_score:
 		_high_score = final_score
+		is_new = true
 	_save_data()
-	_hud.set_mode_gameover(final_score, _coins, int(_distance), _high_score, is_new_best)
 
-
-func _update_camera(delta: float) -> void:
-	var target_pos: Vector3
-	var look_target: Vector3
-	var target_fov := 62.0
-
-	if _state == "title":
-		# Heroic slightly orbiting 3/4 portrait showcase angle
-		var sway := sin(_time_sec * 0.55) * 1.9
-		target_pos = Vector3(sway + 1.8, 3.2, 5.4)
-		look_target = Vector3(0.0, 1.5, -6.0)
-		target_fov = 58.0
-	elif _state == "gameover":
-		target_pos = Vector3(_player.position.x * 0.4 + 2.4, 5.2, 8.2)
-		look_target = Vector3(_player.position.x * 0.5, 0.9, -2.0)
-		target_fov = 56.0
-	else:
-		# Responsive portrait chase framing: runner in lower-center, runway high above
-		target_pos = Vector3(
-			_player.position.x * 0.52,
-			4.65 + maxf(0.0, _player.position.y * 0.35),
-			7.8
-		)
-		look_target = Vector3(_player.position.x * 0.35, 1.65, -14.0)
-		target_fov = 60.0 + ((_speed - BASE_SPEED) / (MAX_SPEED - BASE_SPEED)) * 11.0
-
-	_camera.position = _camera.position.lerp(target_pos, minf(1.0, delta * 7.5))
-	_camera.fov = lerpf(_camera.fov, target_fov, minf(1.0, delta * 4.0))
-
-	# Subtle screen-shake decay
-	var shake_offset := Vector3.ZERO
-	if _shake_trauma > 0.0:
-		_shake_trauma = maxf(0.0, _shake_trauma - delta * 2.1)
-		var mag := _shake_trauma * _shake_trauma * 0.58
-		shake_offset = Vector3(
-			_rng.randf_range(-mag, mag),
-			_rng.randf_range(-mag, mag),
-			0.0
-		)
-	_camera.position += shake_offset
-	_camera.look_at(look_target, Vector3.UP)
+	_hud.show_gameover_popup(final_score, _coins, int(_distance), _high_score, is_new)
