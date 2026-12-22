@@ -18,7 +18,7 @@ const JUMP_VELOCITY: float = 14.2
 const FAST_FALL_SPEED: float = -24.0
 const SWIPE_THRESHOLD: float = 44.0
 
-var target_lane: int = 0 # -1 Left, 0 Center, +1 Right
+var target_lane: int = 0
 var current_speed: float = 20.0
 var is_running: bool = true
 var is_dead: bool = false
@@ -27,7 +27,6 @@ var is_demo_mode: bool = true
 var shield_active: bool = false
 var magnet_active: bool = false
 
-# Responsive feel helpers
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
 var _was_on_floor: bool = true
@@ -36,13 +35,11 @@ var _bank_angle: float = 0.0
 var _squash: Vector3 = Vector3.ONE
 var _death_time: float = 0.0
 
-# Touch / swipe tracking
 var _touch_active: bool = false
 var _touch_index: int = -1
 var _touch_start: Vector2 = Vector2.ZERO
 var _touch_swiped: bool = false
 
-# Hierarchical joint references
 var _visual_root: Node3D
 var _pelvis: Node3D
 var _torso: Node3D
@@ -73,13 +70,13 @@ func _ready() -> void:
 
 func _setup_collision() -> void:
 	var has_col: bool = false
-	for c: Node in get_children():
+	for c in get_children():
 		if c is CollisionShape3D:
 			has_col = true
 			break
 	if not has_col:
-		var col: CollisionShape3D = CollisionShape3D.new()
-		var box: BoxShape3D = BoxShape3D.new()
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
 		box.size = Vector3(0.86, 1.85, 0.65)
 		col.shape = box
 		col.position = Vector3(0.0, 0.925, 0.0)
@@ -87,7 +84,7 @@ func _setup_collision() -> void:
 
 
 func _make_mesh_part(parent: Node3D, mesh: Mesh, mat_key: String, pos: Vector3 = Vector3.ZERO, rot_deg: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshInstance3D.new()
+	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = AureusMaterials.get_mat(mat_key)
 	mi.position = pos
@@ -103,435 +100,350 @@ func _build_solar_guardian_rig() -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
-	# Pelvis & waist belt armor (origin at hip height ~0.96m)
 	_pelvis = Node3D.new()
 	_pelvis.position = Vector3(0.0, 0.96, 0.0)
 	_visual_root.add_child(_pelvis)
 
-	var belt_mesh: CylinderMesh = CylinderMesh.new()
+	var belt_mesh := CylinderMesh.new()
 	belt_mesh.top_radius = 0.25
 	belt_mesh.bottom_radius = 0.23
 	belt_mesh.height = 0.16
 	belt_mesh.radial_segments = 10
 	_make_mesh_part(_pelvis, belt_mesh, "armor_dark", Vector3(0.0, 0.04, 0.0))
 
-	var belt_gold: TorusMesh = TorusMesh.new()
+	var belt_gold := TorusMesh.new()
 	belt_gold.inner_radius = 0.20
 	belt_gold.outer_radius = 0.265
 	_make_mesh_part(_pelvis, belt_gold, "gold_metal", Vector3(0.0, 0.07, 0.0))
 
-	# Front & side tasset armored waist flaps
-	var flap: PrismMesh = PrismMesh.new()
+	var flap := PrismMesh.new()
 	flap.size = Vector3(0.24, 0.30, 0.05)
 	_make_mesh_part(_pelvis, flap, "armor_dark", Vector3(0.0, -0.10, -0.22), Vector3(14.0, 0.0, 180.0))
 	_make_mesh_part(_pelvis, flap, "gold_metal", Vector3(0.0, -0.07, -0.235), Vector3(14.0, 0.0, 180.0), Vector3(0.72, 0.72, 0.72))
 	_make_mesh_part(_pelvis, flap, "armor_dark", Vector3(-0.22, -0.08, 0.0), Vector3(0.0, 90.0, 168.0))
 	_make_mesh_part(_pelvis, flap, "armor_dark", Vector3(0.22, -0.08, 0.0), Vector3(0.0, -90.0, 168.0))
 
-	# Torso (chestplate + solar core + collar + jetpack spine fins)
 	_torso = Node3D.new()
-	_torso.position = Vector3(0.0, 0.12, 0.0)
+	_torso.position = Vector3(0.0, 0.22, 0.0)
 	_pelvis.add_child(_torso)
 
-	var chest_core: BoxMesh = BoxMesh.new()
-	chest_core.size = Vector3(0.48, 0.44, 0.30)
-	_make_mesh_part(_torso, chest_core, "armor_dark", Vector3(0.0, 0.24, 0.0))
+	var chest_mesh := BoxMesh.new()
+	chest_mesh.size = Vector3(0.54, 0.58, 0.36)
+	_make_mesh_part(_torso, chest_mesh, "armor_dark", Vector3(0.0, 0.26, 0.0))
 
-	var chest_plate: PrismMesh = PrismMesh.new()
-	chest_plate.size = Vector3(0.52, 0.36, 0.16)
-	_make_mesh_part(_torso, chest_plate, "gold_metal", Vector3(0.0, 0.28, -0.14), Vector3(-12.0, 0.0, 180.0))
+	var chest_plate := BoxMesh.new()
+	chest_plate.size = Vector3(0.48, 0.46, 0.12)
+	_make_mesh_part(_torso, chest_plate, "gold_metal", Vector3(0.0, 0.28, -0.15))
 
-	var collar_ring: TorusMesh = TorusMesh.new()
-	collar_ring.inner_radius = 0.14
-	collar_ring.outer_radius = 0.22
-	_make_mesh_part(_torso, collar_ring, "gold_metal", Vector3(0.0, 0.48, 0.0), Vector3(10.0, 0.0, 0.0))
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.11
+	core_mesh.height = 0.22
+	_solar_core_mesh = _make_mesh_part(_torso, core_mesh, "armor_cyan_glow", Vector3(0.0, 0.28, -0.20))
 
-	# Glowing Solar Core emblem on sternum
-	var core_ring: TorusMesh = TorusMesh.new()
-	core_ring.inner_radius = 0.065
-	core_ring.outer_radius = 0.095
-	_make_mesh_part(_torso, core_ring, "gold_metal", Vector3(0.0, 0.30, -0.195), Vector3(90.0, 0.0, 0.0))
+	var shoulder_pad := SphereMesh.new()
+	shoulder_pad.radius = 0.18
+	shoulder_pad.height = 0.30
+	_make_mesh_part(_torso, shoulder_pad, "gold_metal", Vector3(-0.36, 0.48, 0.0))
+	_make_mesh_part(_torso, shoulder_pad, "gold_metal", Vector3(0.36, 0.48, 0.0))
 
-	var core_gem: SphereMesh = SphereMesh.new()
-	core_gem.radius = 0.068
-	core_gem.height = 0.136
-	core_gem.radial_segments = 12
-	core_gem.rings = 8
-	_solar_core_mesh = _make_mesh_part(_torso, core_gem, "visor_cyan", Vector3(0.0, 0.30, -0.195))
-
-	# Back spine thruster housing + golden winglet fins
-	var pack_box: BoxMesh = BoxMesh.new()
-	pack_box.size = Vector3(0.32, 0.36, 0.16)
-	_make_mesh_part(_torso, pack_box, "armor_dark", Vector3(0.0, 0.28, 0.18))
-
-	var fin_mesh: PrismMesh = PrismMesh.new()
-	fin_mesh.size = Vector3(0.06, 0.34, 0.18)
-	_make_mesh_part(_torso, fin_mesh, "gold_metal", Vector3(-0.14, 0.36, 0.24), Vector3(-24.0, 0.0, 14.0))
-	_make_mesh_part(_torso, fin_mesh, "gold_metal", Vector3(0.14, 0.36, 0.24), Vector3(-24.0, 0.0, -14.0))
-
-	var vent_cyl: CylinderMesh = CylinderMesh.new()
-	vent_cyl.top_radius = 0.045
-	vent_cyl.bottom_radius = 0.065
-	vent_cyl.height = 0.12
-	vent_cyl.radial_segments = 8
-	_make_mesh_part(_torso, vent_cyl, "visor_cyan", Vector3(-0.09, 0.14, 0.23), Vector3(24.0, 0.0, 0.0))
-	_make_mesh_part(_torso, vent_cyl, "visor_cyan", Vector3(0.09, 0.14, 0.23), Vector3(24.0, 0.0, 0.0))
-
-	# Articulated Head & Cyber-Solar Helmet with glowing cyan visor
 	_head = Node3D.new()
-	_head.position = Vector3(0.0, 0.54, 0.0)
+	_head.position = Vector3(0.0, 0.62, 0.0)
 	_torso.add_child(_head)
 
-	var neck_cyl: CylinderMesh = CylinderMesh.new()
-	neck_cyl.top_radius = 0.085
-	neck_cyl.bottom_radius = 0.095
-	neck_cyl.height = 0.12
-	_make_mesh_part(_head, neck_cyl, "armor_dark", Vector3(0.0, 0.02, 0.0))
+	var helm_mesh := BoxMesh.new()
+	helm_mesh.size = Vector3(0.34, 0.38, 0.36)
+	_make_mesh_part(_head, helm_mesh, "armor_dark", Vector3(0.0, 0.20, 0.0))
 
-	var helm_dome: SphereMesh = SphereMesh.new()
-	helm_dome.radius = 0.18
-	helm_dome.height = 0.36
-	helm_dome.radial_segments = 14
-	helm_dome.rings = 10
-	_make_mesh_part(_head, helm_dome, "armor_dark", Vector3(0.0, 0.18, 0.0))
+	var crest := PrismMesh.new()
+	crest.size = Vector3(0.10, 0.32, 0.42)
+	_make_mesh_part(_head, crest, "gold_metal", Vector3(0.0, 0.44, 0.0), Vector3(0.0, 0.0, 0.0))
 
-	var helm_brow: BoxMesh = BoxMesh.new()
-	helm_brow.size = Vector3(0.32, 0.11, 0.24)
-	_make_mesh_part(_head, helm_brow, "gold_metal", Vector3(0.0, 0.23, -0.05))
+	var visor := BoxMesh.new()
+	visor.size = Vector3(0.28, 0.10, 0.12)
+	_make_mesh_part(_head, visor, "armor_cyan_glow", Vector3(0.0, 0.20, -0.16))
 
-	var visor_mesh: BoxMesh = BoxMesh.new()
-	visor_mesh.size = Vector3(0.27, 0.085, 0.14)
-	_make_mesh_part(_head, visor_mesh, "visor_cyan", Vector3(0.0, 0.17, -0.115))
-
-	var cheek_mesh: PrismMesh = PrismMesh.new()
-	cheek_mesh.size = Vector3(0.07, 0.16, 0.16)
-	_make_mesh_part(_head, cheek_mesh, "gold_metal", Vector3(-0.155, 0.13, -0.04), Vector3(12.0, 0.0, 12.0))
-	_make_mesh_part(_head, cheek_mesh, "gold_metal", Vector3(0.155, 0.13, -0.04), Vector3(12.0, 0.0, -12.0))
-
-	var crest_mesh: PrismMesh = PrismMesh.new()
-	crest_mesh.size = Vector3(0.05, 0.22, 0.32)
-	_make_mesh_part(_head, crest_mesh, "gold_metal", Vector3(0.0, 0.36, 0.03), Vector3(-18.0, 0.0, 0.0))
-
-	var crest_trim: BoxMesh = BoxMesh.new()
-	crest_trim.size = Vector3(0.03, 0.06, 0.28)
-	_make_mesh_part(_head, crest_trim, "visor_cyan", Vector3(0.0, 0.38, 0.04), Vector3(-18.0, 0.0, 0.0))
-
-	# Articulated Left & Right Arms (Shoulder Pauldron -> Upper Arm -> Elbow -> Gauntlet -> Energy Blade)
 	_l_shoulder = Node3D.new()
-	_l_shoulder.position = Vector3(-0.33, 0.40, 0.0)
+	_l_shoulder.position = Vector3(-0.36, 0.38, 0.0)
 	_torso.add_child(_l_shoulder)
-	_l_elbow = _build_arm_chain(_l_shoulder, -1.0)
+	var upper_arm := CylinderMesh.new()
+	upper_arm.top_radius = 0.09
+	upper_arm.bottom_radius = 0.075
+	upper_arm.height = 0.42
+	_make_mesh_part(_l_shoulder, upper_arm, "armor_dark", Vector3(0.0, -0.21, 0.0))
+
+	_l_elbow = Node3D.new()
+	_l_elbow.position = Vector3(0.0, -0.42, 0.0)
+	_l_shoulder.add_child(_l_elbow)
+	var lower_arm := CylinderMesh.new()
+	lower_arm.top_radius = 0.075
+	lower_arm.bottom_radius = 0.06
+	lower_arm.height = 0.40
+	_make_mesh_part(_l_elbow, lower_arm, "gold_metal", Vector3(0.0, -0.20, 0.0))
 
 	_r_shoulder = Node3D.new()
-	_r_shoulder.position = Vector3(0.33, 0.40, 0.0)
+	_r_shoulder.position = Vector3(0.36, 0.38, 0.0)
 	_torso.add_child(_r_shoulder)
-	_r_elbow = _build_arm_chain(_r_shoulder, 1.0)
+	_make_mesh_part(_r_shoulder, upper_arm, "armor_dark", Vector3(0.0, -0.21, 0.0))
 
-	# Articulated Left & Right Legs (Hip -> Thigh -> Knee -> Shin Greave -> Armored Boot)
+	_r_elbow = Node3D.new()
+	_r_elbow.position = Vector3(0.0, -0.42, 0.0)
+	_r_shoulder.add_child(_r_elbow)
+	_make_mesh_part(_r_elbow, lower_arm, "gold_metal", Vector3(0.0, -0.20, 0.0))
+
 	_l_hip = Node3D.new()
-	_l_hip.position = Vector3(-0.15, -0.04, 0.0)
+	_l_hip.position = Vector3(-0.16, -0.04, 0.0)
 	_pelvis.add_child(_l_hip)
-	_l_knee = _build_leg_chain(_l_hip)
+	var upper_leg := CylinderMesh.new()
+	upper_leg.top_radius = 0.11
+	upper_leg.bottom_radius = 0.09
+	upper_leg.height = 0.48
+	_make_mesh_part(_l_hip, upper_leg, "armor_dark", Vector3(0.0, -0.24, 0.0))
+
+	_l_knee = Node3D.new()
+	_l_knee.position = Vector3(0.0, -0.48, 0.0)
+	_l_hip.add_child(_l_knee)
+	var lower_leg := CylinderMesh.new()
+	lower_leg.top_radius = 0.09
+	lower_leg.bottom_radius = 0.07
+	lower_leg.height = 0.46
+	_make_mesh_part(_l_knee, lower_leg, "gold_metal", Vector3(0.0, -0.23, 0.0))
 
 	_r_hip = Node3D.new()
-	_r_hip.position = Vector3(0.15, -0.04, 0.0)
+	_r_hip.position = Vector3(0.16, -0.04, 0.0)
 	_pelvis.add_child(_r_hip)
-	_r_knee = _build_leg_chain(_r_hip)
+	_make_mesh_part(_r_hip, upper_leg, "armor_dark", Vector3(0.0, -0.24, 0.0))
 
-	# Segmented flowing golden cape
-	_build_cape()
+	_r_knee = Node3D.new()
+	_r_knee.position = Vector3(0.0, -0.48, 0.0)
+	_r_hip.add_child(_r_knee)
+	_make_mesh_part(_r_knee, lower_leg, "gold_metal", Vector3(0.0, -0.23, 0.0))
 
-
-func _build_arm_chain(shoulder: Node3D, side: float) -> Node3D:
-	var pauldron: PrismMesh = PrismMesh.new()
-	pauldron.size = Vector3(0.24, 0.16, 0.24)
-	_make_mesh_part(shoulder, pauldron, "gold_metal", Vector3(side * 0.04, 0.04, 0.0), Vector3(0.0, 0.0, -side * 16.0))
-
-	var pauldron_trim: BoxMesh = BoxMesh.new()
-	pauldron_trim.size = Vector3(0.18, 0.05, 0.18)
-	_make_mesh_part(shoulder, pauldron_trim, "armor_dark", Vector3(side * 0.02, 0.0, 0.0))
-
-	var upper_arm: CylinderMesh = CylinderMesh.new()
-	upper_arm.top_radius = 0.072
-	upper_arm.bottom_radius = 0.062
-	upper_arm.height = 0.28
-	upper_arm.radial_segments = 10
-	_make_mesh_part(shoulder, upper_arm, "armor_dark", Vector3(side * 0.03, -0.14, 0.0))
-
-	var elbow: Node3D = Node3D.new()
-	elbow.position = Vector3(side * 0.03, -0.28, 0.0)
-	shoulder.add_child(elbow)
-
-	var elbow_joint: SphereMesh = SphereMesh.new()
-	elbow_joint.radius = 0.068
-	elbow_joint.height = 0.136
-	_make_mesh_part(elbow, elbow_joint, "gold_metal")
-
-	var forearm: CylinderMesh = CylinderMesh.new()
-	forearm.top_radius = 0.065
-	forearm.bottom_radius = 0.055
-	forearm.height = 0.26
-	forearm.radial_segments = 10
-	_make_mesh_part(elbow, forearm, "armor_silver", Vector3(0.0, -0.14, 0.0))
-
-	var gauntlet_cuff: BoxMesh = BoxMesh.new()
-	gauntlet_cuff.size = Vector3(0.11, 0.16, 0.13)
-	_make_mesh_part(elbow, gauntlet_cuff, "gold_metal", Vector3(side * 0.01, -0.18, 0.0))
-
-	var energy_blade: BoxMesh = BoxMesh.new()
-	energy_blade.size = Vector3(0.02, 0.05, 0.24)
-	_make_mesh_part(elbow, energy_blade, "visor_cyan", Vector3(side * 0.065, -0.18, -0.05))
-
-	var fist: SphereMesh = SphereMesh.new()
-	fist.radius = 0.062
-	fist.height = 0.124
-	_make_mesh_part(elbow, fist, "armor_dark", Vector3(0.0, -0.29, 0.0))
-
-	return elbow
-
-
-func _build_leg_chain(hip: Node3D) -> Node3D:
-	var hip_joint: SphereMesh = SphereMesh.new()
-	hip_joint.radius = 0.095
-	hip_joint.height = 0.19
-	_make_mesh_part(hip, hip_joint, "armor_dark")
-
-	var thigh: CylinderMesh = CylinderMesh.new()
-	thigh.top_radius = 0.105
-	thigh.bottom_radius = 0.082
-	thigh.height = 0.42
-	thigh.radial_segments = 10
-	_make_mesh_part(hip, thigh, "armor_dark", Vector3(0.0, -0.21, 0.0))
-
-	var thigh_plate: BoxMesh = BoxMesh.new()
-	thigh_plate.size = Vector3(0.14, 0.26, 0.06)
-	_make_mesh_part(hip, thigh_plate, "gold_metal", Vector3(0.0, -0.20, -0.095))
-
-	var knee: Node3D = Node3D.new()
-	knee.position = Vector3(0.0, -0.44, 0.0)
-	hip.add_child(knee)
-
-	var knee_guard: PrismMesh = PrismMesh.new()
-	knee_guard.size = Vector3(0.14, 0.14, 0.12)
-	_make_mesh_part(knee, knee_guard, "gold_metal", Vector3(0.0, 0.02, -0.08), Vector3(-20.0, 0.0, 0.0))
-
-	var shin: CylinderMesh = CylinderMesh.new()
-	shin.top_radius = 0.084
-	shin.bottom_radius = 0.068
-	shin.height = 0.42
-	shin.radial_segments = 10
-	_make_mesh_part(knee, shin, "armor_silver", Vector3(0.0, -0.21, 0.0))
-
-	var greave: BoxMesh = BoxMesh.new()
-	greave.size = Vector3(0.12, 0.30, 0.06)
-	_make_mesh_part(knee, greave, "armor_dark", Vector3(0.0, -0.21, -0.075))
-
-	var boot_sole: BoxMesh = BoxMesh.new()
-	boot_sole.size = Vector3(0.15, 0.10, 0.28)
-	_make_mesh_part(knee, boot_sole, "armor_dark", Vector3(0.0, -0.44, -0.06))
-
-	var boot_toe: PrismMesh = PrismMesh.new()
-	boot_toe.size = Vector3(0.14, 0.08, 0.14)
-	_make_mesh_part(knee, boot_toe, "gold_metal", Vector3(0.0, -0.43, -0.17), Vector3(-75.0, 0.0, 0.0))
-
-	return knee
-
-
-func _build_cape() -> void:
-	_cape_segments.clear()
-	var parent_node: Node3D = _torso
-	var anchor_pos: Vector3 = Vector3(0.0, 0.46, 0.17)
-	var widths: Array[float] = [0.46, 0.54, 0.62, 0.68]
-
-	for i: int in range(4):
-		var seg_pivot: Node3D = Node3D.new()
-		seg_pivot.position = anchor_pos if i == 0 else Vector3(0.0, -0.26, 0.0)
-		parent_node.add_child(seg_pivot)
-
-		var seg_mesh: BoxMesh = BoxMesh.new()
-		seg_mesh.size = Vector3(widths[i], 0.28, 0.025)
-		_make_mesh_part(seg_pivot, seg_mesh, "cape_gold", Vector3(0.0, -0.13, 0.0))
-
-		if i == 3:
-			var hem_trim: BoxMesh = BoxMesh.new()
-			hem_trim.size = Vector3(widths[i] + 0.04, 0.05, 0.03)
-			_make_mesh_part(seg_pivot, hem_trim, "visor_cyan", Vector3(0.0, -0.26, 0.0))
-
-		_cape_segments.append(seg_pivot)
-		parent_node = seg_pivot
+	var cape_root := Node3D.new()
+	cape_root.position = Vector3(0.0, 0.52, 0.18)
+	_torso.add_child(cape_root)
+	var cseg_mesh := BoxMesh.new()
+	cseg_mesh.size = Vector3(0.42, 0.32, 0.08)
+	var parent_joint := cape_root
+	for i in range(4):
+		var cs := Node3D.new()
+		cs.position = Vector3(0.0, -0.28 if i > 0 else 0.0, 0.0)
+		parent_joint.add_child(cs)
+		_make_mesh_part(cs, cseg_mesh, "gold_metal", Vector3(0.0, -0.16, 0.0), Vector3(12.0, 0.0, 0.0))
+		_cape_segments.append(cs)
+		parent_joint = cs
 
 
 func _build_powerup_visuals() -> void:
 	_shield_dome = Node3D.new()
-	_shield_dome.position = Vector3(0.0, 1.05, 0.0)
 	_shield_dome.visible = false
 	add_child(_shield_dome)
+	var smesh := SphereMesh.new()
+	smesh.radius = 1.35
+	smesh.height = 2.7
+	var mi := MeshInstance3D.new()
+	mi.mesh = smesh
+	mi.material_override = AureusMaterials.get_mat("shield_dome")
+	mi.position = Vector3(0.0, 0.95, 0.0)
+	_shield_dome.add_child(mi)
 
-	var dome_mesh: SphereMesh = SphereMesh.new()
-	dome_mesh.radius = 1.25
-	dome_mesh.height = 2.5
-	dome_mesh.radial_segments = 18
-	dome_mesh.rings = 12
-	var dome_mi: MeshInstance3D = MeshInstance3D.new()
-	dome_mi.mesh = dome_mesh
-	dome_mi.material_override = AureusMaterials.get_mat("shield_aura")
-	dome_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_shield_dome.add_child(dome_mi)
-
-	var ring_mesh: TorusMesh = TorusMesh.new()
-	ring_mesh.inner_radius = 1.20
-	ring_mesh.outer_radius = 1.28
+	var tmesh := TorusMesh.new()
+	tmesh.inner_radius = 1.30
+	tmesh.outer_radius = 1.42
 	_shield_ring = MeshInstance3D.new()
-	_shield_ring.mesh = ring_mesh
-	_shield_ring.material_override = AureusMaterials.get_mat("visor_cyan")
-	_shield_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shield_ring.mesh = tmesh
+	_shield_ring.material_override = AureusMaterials.get_mat("gold_metal")
+	_shield_ring.position = Vector3(0.0, 0.95, 0.0)
 	_shield_dome.add_child(_shield_ring)
 
 	_magnet_aura = Node3D.new()
-	_magnet_aura.position = Vector3(0.0, 1.05, 0.0)
 	_magnet_aura.visible = false
 	add_child(_magnet_aura)
-
-	var mag_ring: TorusMesh = TorusMesh.new()
-	mag_ring.inner_radius = 1.05
-	mag_ring.outer_radius = 1.12
-	for idx: int in range(2):
-		var mr: MeshInstance3D = MeshInstance3D.new()
-		mr.mesh = mag_ring
-		mr.material_override = AureusMaterials.get_mat("gold_glow")
-		mr.rotation_degrees = Vector3(35.0 if idx == 0 else -35.0, 0.0, 25.0 if idx == 0 else -25.0)
-		mr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_magnet_aura.add_child(mr)
+	var amesh := CylinderMesh.new()
+	amesh.top_radius = 2.4
+	amesh.bottom_radius = 2.4
+	amesh.height = 0.1
+	var ami := MeshInstance3D.new()
+	ami.mesh = amesh
+	ami.material_override = AureusMaterials.get_mat("magnet_aura")
+	ami.position = Vector3(0.0, 0.1, 0.0)
+	_magnet_aura.add_child(ami)
 
 
 func _build_foot_trail() -> void:
 	_foot_particles = GPUParticles3D.new()
-	_foot_particles.position = Vector3(0.0, 0.08, 0.25)
-	_foot_particles.amount = 28
-	_foot_particles.lifetime = 0.45
-	_foot_particles.explosiveness = 0.0
-	_foot_particles.emitting = true
-
-	var pmat: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pmat.emission_box_extents = Vector3(0.28, 0.04, 0.18)
-	pmat.direction = Vector3(0.0, 0.35, 1.0)
-	pmat.spread = 22.0
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0, 0, 1)
+	pmat.spread = 25.0
 	pmat.initial_velocity_min = 2.0
-	pmat.initial_velocity_max = 4.8
-	pmat.gravity = Vector3(0.0, 1.2, 0.0)
-	pmat.scale_min = 0.4
-	pmat.scale_max = 1.0
-	pmat.color = Color(1.0, 0.78, 0.22, 0.85)
+	pmat.initial_velocity_max = 5.0
+	pmat.gravity = Vector3(0, 2.0, 0)
+	pmat.scale_min = 0.08
+	pmat.scale_max = 0.2
+	pmat.color = Color(0.1, 0.85, 1.0)
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.1, 0.1, 0.1)
+
 	_foot_particles.process_material = pmat
-
-	var spark: BoxMesh = BoxMesh.new()
-	spark.size = Vector3(0.08, 0.08, 0.14)
-	spark.material = AureusMaterials.get_mat("gold_glow")
-	_foot_particles.draw_pass_1 = spark
+	_foot_particles.draw_pass_1 = mesh
+	_foot_particles.amount = 16
+	_foot_particles.lifetime = 0.4
+	_foot_particles.position = Vector3(0.0, 0.1, 0.4)
 	add_child(_foot_particles)
-
-
-func _input(event: InputEvent) -> void:
-	if is_dead or is_demo_mode or not is_running:
-		return
-
-	if event is InputEventScreenTouch:
-		var touch: InputEventScreenTouch = event as InputEventScreenTouch
-		if touch.pressed:
-			if not _touch_active:
-				_touch_active = true
-				_touch_index = touch.index
-				_touch_start = touch.position
-				_touch_swiped = false
-		else:
-			if _touch_active and touch.index == _touch_index:
-				_touch_active = false
-				_touch_index = -1
-				_touch_swiped = false
-
-	elif event is InputEventScreenDrag:
-		var drag: InputEventScreenDrag = event as InputEventScreenDrag
-		if _touch_active and drag.index == _touch_index and not _touch_swiped:
-			var delta_vec: Vector2 = drag.position - _touch_start
-			if delta_vec.length() >= SWIPE_THRESHOLD:
-				_touch_swiped = true
-				if absf(delta_vec.x) > absf(delta_vec.y):
-					if delta_vec.x < 0.0:
-						move_left()
-					else:
-						move_right()
-				else:
-					if delta_vec.y < 0.0:
-						jump()
-					else:
-						fast_fall()
-
-	elif event is InputEventKey:
-		var key_ev: InputEventKey = event as InputEventKey
-		if key_ev.pressed and not key_ev.echo:
-			if key_ev.keycode == KEY_LEFT or key_ev.keycode == KEY_A:
-				move_left()
-			elif key_ev.keycode == KEY_RIGHT or key_ev.keycode == KEY_D:
-				move_right()
-			elif key_ev.keycode == KEY_UP or key_ev.keycode == KEY_W or key_ev.keycode == KEY_SPACE:
-				jump()
-			elif key_ev.keycode == KEY_DOWN or key_ev.keycode == KEY_S:
-				fast_fall()
-			elif key_ev.keycode == KEY_E or key_ev.keycode == KEY_SHIFT:
-				powerup_requested.emit()
-
-
-func move_left() -> void:
-	shift_lane(-1)
-
-
-func move_right() -> void:
-	shift_lane(1)
-
-
-func shift_lane(delta_lane: int) -> void:
-	if is_dead or not is_running:
-		return
-	var next_lane: int = clampi(target_lane + delta_lane, -1, 1)
-	if next_lane != target_lane:
-		target_lane = next_lane
-		lane_changed.emit(target_lane)
-
-
-func jump() -> void:
-	if is_dead or not is_running:
-		return
-	_jump_buffer_timer = 0.14
-
-
-func fast_fall() -> void:
-	if is_dead or not is_running:
-		return
-	if not is_on_floor():
-		velocity.y = minf(velocity.y, FAST_FALL_SPEED)
 
 
 func set_shield(active: bool) -> void:
 	shield_active = active
-	if _shield_dome != null:
+	if _shield_dome:
 		_shield_dome.visible = active
 
 
 func set_magnet(active: bool) -> void:
-	magnet_active = active
-	if _magnet_aura != null:
-		_magnet_aura.visible = active
+    magnet_active = active
+    if _magnet_aura:
+        _magnet_aura.visible = active
 
 
-func die() -> void:
-	trigger_death()
+func shift_lane(dir: int) -> void:
+    if is_dead:
+        return
+    target_lane = clampi(target_lane + dir, -1, 1)
+    emit_signal("lane_changed", target_lane)
 
 
-func trigger_death() -> void:
-	if is_dead:
-		return
-	is_dead = true
-	is_running = false
-	_death_time = 0.0
-	velocity = Vector3(0.
+func try_jump() -> void:
+    if is_dead:
+        return
+    if is_on_floor() or _coyote_timer > 0.0:
+        velocity.y = JUMP_VELOCITY
+        _coyote_timer = 0.0
+        _jump_buffer_timer = 0.0
+        _squash = Vector3(0.7, 1.35, 0.7)
+        emit_signal("jumped")
+    else:
+        _jump_buffer_timer = 0.18
+
+
+func _input(event: InputEvent) -> void:
+    if is_demo_mode or is_dead:
+        return
+
+    if event is InputEventScreenTouch:
+        var st := event as InputEventScreenTouch
+        if st.pressed:
+            _touch_active = true
+            _touch_index = st.index
+            _touch_start = st.position
+            _touch_swiped = false
+        else:
+            if st.index == _touch_index:
+                if not _touch_swiped:
+                    # Tap anywhere to jump
+                    try_jump()
+                _touch_active = false
+                _touch_index = -1
+
+    elif event is InputEventScreenDrag:
+        var sd := event as InputEventScreenDrag
+        if _touch_active and sd.index == _touch_index and not _touch_swiped:
+            var diff := sd.position - _touch_start
+            if absf(diff.x) > SWIPE_THRESHOLD:
+                _touch_swiped = true
+                if diff.x > 0.0:
+                    shift_lane(1)
+                else:
+                    shift_lane(-1)
+            elif diff.y < -SWIPE_THRESHOLD:
+                _touch_swiped = true
+                try_jump()
+            elif diff.y > SWIPE_THRESHOLD:
+                _touch_swiped = true
+                velocity.y = FAST_FALL_SPEED
+
+
+func _physics_process(delta: float) -> void:
+    if is_demo_mode:
+        _run_cycle += delta * 14.0
+        _update_animation(delta)
+        return
+
+    if is_dead:
+        _death_time += delta
+        _visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, deg_to_rad(-85.0), delta * 6.0)
+        _visual_root.position.y = lerp(_visual_root.position.y, 0.2, delta * 6.0)
+        return
+
+    # Gravity
+    if not is_on_floor():
+        velocity.y -= GRAVITY * delta
+        _coyote_timer = maxf(0.0, _coyote_timer - delta)
+        _was_on_floor = false
+    else:
+        if not _was_on_floor:
+            emit_signal("landed")
+            _squash = Vector3(1.25, 0.8, 1.25)
+            if _jump_buffer_timer > 0.0:
+                try_jump()
+        _coyote_timer = 0.12
+        _was_on_floor = true
+
+    if _jump_buffer_timer > 0.0:
+        _jump_buffer_timer -= delta
+        if is_on_floor():
+            try_jump()
+
+    # Lane movement interpolation
+    var target_x := float(target_lane) * LANE_WIDTH
+    position.x = move_toward(position.x, target_x, current_speed * 1.8 * delta)
+
+    # Lane tilt banking
+    var lane_diff := target_x - position.x
+    var target_bank := -lane_diff * 0.22
+    _bank_angle = lerp(_bank_angle, target_bank, 14.0 * delta)
+    _visual_root.rotation.z = _bank_angle
+
+    # Squash & stretch spring recovery
+    _squash = _squash.lerp(Vector3.ONE, 12.0 * delta)
+    _visual_root.scale = _squash
+
+    velocity.z = 0.0
+    set_velocity(velocity)
+    move_and_slide()
+
+    # Run animation cycle
+    var on_flr := is_on_floor()
+    if on_flr:
+        _run_cycle += delta * (18.0 + current_speed * 0.35)
+    else:
+        _run_cycle = 0.0
+
+    _update_animation(delta)
+
+    if _shield_ring:
+        _shield_ring.rotate_y(delta * 3.0)
+
+
+func _update_animation(delta: float) -> void:
+    if is_demo_mode:
+        _run_cycle += delta * 12.0
+
+    var c := _run_cycle
+    var leg_swing := sin(c) * 0.75
+    var arm_swing := cos(c) * 0.65
+
+    if _l_hip and _r_hip:
+        _l_hip.rotation.x = leg_swing
+        _r_hip.rotation.x = -leg_swing
+    if _l_shoulder and _r_shoulder:
+        _l_shoulder.rotation.x = -arm_swing
+        _r_shoulder.rotation.x = arm_swing
+
+    # Torso subtle breathing/lean
+    if _torso:
+        _torso.rotation.x = 0.12 + (sin(c * 2.0) * 0.04)
+
+    # Cape wave simulation
+    for i in range(_cape_segments.size()):
+        var cs := _cape_segments[i]
+        var wave := sin(_run_cycle * 1.5 - float(i) * 0.6) * 0.25
+        cs.rotation.x = deg_to_rad(14.0) + wave
