@@ -1,0 +1,78 @@
+{
+  "language": "hi-IN",
+  "title": "SHAAPIT HAVELI 3D",
+  "dialogues": {
+    "intro_player": {
+      "speaker": "YOU",
+      "text": "Yeh main kahan phans gaya... is shaapit haveli se bhaagna hoga!",
+      "subtitle_hi": "ये मैं कहाँ फंस गया... इस शापित हवेली से भागना होगा!",
+      "duration": 3.4,
+      "audio_file": "res://audio/intro_player.ogg",
+      "tone": "whisper_low"
+    },
+    "intro_ghost": {
+      "speaker": "BHOOTNI",
+      "text": "Kahan chhupa hai tu... main aa rahi hoon!",
+      "subtitle_hi": "कहाँ छुपा है तू... मैं आ रही हूँ!",
+      "duration": 3.2,
+      "audio_file": "res://audio/intro_ghost.ogg",
+      "tone": "ghost_echo"
+    },
+    "door_creak_warn": {
+      "speaker": "YOU",
+      "text": "Shh... darwaze ki aawaz sun li shayad! Jaldi chhupna hoga.",
+      "subtitle_hi": "श्श... दरवाज़े की आवाज़ सुन ली शायद! जल्दी छुपना होगा।",
+      "duration": 2.8,
+      "audio_file": "",
+      "tone": "whisper_low"
+    },
+    "ghost_spot": {
+      "speaker": "BHOOTNI",
+      "text": "Mil gaya... ab bhaag nahi paayega!",
+      "subtitle_hi": "मिल गया... अब भाग नहीं पाएगा!",
+      "duration": 2.4,
+      "audio_file": "",
+      "tone": "ghost_echo"
+    },
+    "ghost_lost": {
+      "speaker": "BHOOTNI",
+      "text": "Khushboo aa rahi hai... kahan gaya tu?",
+      "subtitle_hi": "खुशबू आ रही है... कहाँ गया तू?",
+      "duration": 2.6,
+      "audio_file": "",
+      "tone": "ghost_echo"
+    },
+    "got_hammer": {
+      "speaker": "YOU",
+      "text": "Hathoda mil gaya! Ab lakdi ke takhte tod sakta hoon.",
+      "subtitle_hi": "हथौड़ा मिल गया! अब लकड़ी के तख़्ते तोड़ सकता हूँ।",
+      "duration": 2.6,
+      "audio_file": "",
+      "tone": "whisper_low"
+    },
+    "got_fuse": {
+      "speaker": "YOU",
+      "text": "Fuse mil gaya! Main Gate ke Fuse Box mein lagana hoga.",
+      "subtitle_hi": "फ्यूज़ मिल गया! मेन गेट के फ्यूज़ बॉक्स में लगाना होगा।",
+      "duration": 2.8,
+      "audio_file": "",
+      "tone": "whisper_low"
+    },
+    "got_key": {
+      "speaker": "YOU",
+      "text": "Master Sone ki Chaabi! Ab Main Gate khul sakta hai!",
+      "subtitle_hi": "मास्टर सोने की चाबी! अब मेन गेट खुल सकता है!",
+      "duration": 2.8,
+      "audio_file": "",
+      "tone": "whisper_low"
+    },
+    "escape_victory": {
+      "speaker": "YOU",
+      "text": "Main bach gaya... aakhirkar is shaapit haveli se azaadi mil gayi!",
+      "subtitle_hi": "मैं बच गया... आखिरकार इस शापित हवेली से आज़ादी मिल गई!",
+      "duration": 4.2,
+      "audio_file": "",
+      "tone": "relief"
+    }
+  }
+}
