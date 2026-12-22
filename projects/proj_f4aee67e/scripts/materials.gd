@@ -2,8 +2,8 @@ class_name AureusMaterials
 extends RefCounted
 
 ## Generates and caches procedural PBR textures & StandardMaterial3D instances
-## so every surface in Aureus Runner 3D has carved relief, metallic sheen, and
-## crisp cyber-temple detail with zero external image dependencies.
+## ensuring carved relief, metallic sheen, and crisp cyber-temple detail
+## with zero external image dependencies.
 
 static var _cache: Dictionary = {}
 
@@ -18,8 +18,8 @@ static func _make_obsidian_texture() -> Dictionary:
 	var bump: Image = Image.create(size, size, false, Image.FORMAT_L8)
 	var emissive: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 
-	for y: int in range(size):
-		for x: int in range(size):
+	for y in range(size):
+		for x in range(size):
 			var tx: int = x % 64
 			var ty: int = y % 64
 			var row: int = int(y / 64)
@@ -68,8 +68,8 @@ static func _make_rune_wall_texture() -> Dictionary:
 	var albedo: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var emissive: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 
-	for y: int in range(size):
-		for x: int in range(size):
+	for y in range(size):
+		for x in range(size):
 			var hash_val: float = float(((x * 19349663) ^ (y * 83492791)) & 255) / 255.0
 			var grain: float = (hash_val - 0.5) * 0.05
 			var border: bool = x < 18 or x > size - 19 or y < 18 or y > size - 19
@@ -105,152 +105,93 @@ static func _make_rune_wall_texture() -> Dictionary:
 static func _make_brushed_metal_texture(base_col: Color) -> ImageTexture:
 	var size: int = 128
 	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	for y: int in range(size):
-		var streak: float = float((y * 29 + 17) % 19) / 19.0 * 0.08 - 0.04
-		for x: int in range(size):
-			var n: float = float(((x * 13) ^ (y * 37)) & 31) / 31.0 * 0.03 - 0.015
-			var delta: float = streak + n
-			var r: float = clampf(base_col.r + delta, 0.0, 1.0)
-			var g: float = clampf(base_col.g + delta, 0.0, 1.0)
-			var b: float = clampf(base_col.b + delta, 0.0, 1.0)
-			img.set_pixel(x, y, Color(r, g, b, 1.0))
+	for y in range(size):
+		for x in range(size):
+			var h: float = float(((x * 3121) ^ (y * 7411)) & 255) / 255.0
+			var st: float = (h - 0.5) * 0.08
+			img.set_pixel(x, y, Color(clampf(base_col.r + st, 0, 1), clampf(base_col.g + st, 0, 1), clampf(base_col.b + st, 0, 1), 1.0))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
 
-static func get_mat(key: String) -> StandardMaterial3D:
-	if _cache.has(key):
-		return _cache[key] as StandardMaterial3D
+static func get_mat(name: String) -> Material:
+	if _cache.has(name):
+		return _cache[name] as Material
 
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-
-	match key:
-		"obsidian_track", "obsidian_floor", "track_deck":
-			var tex: Dictionary = _make_obsidian_texture()
-			mat.albedo_texture = tex["albedo"] as Texture2D
-			mat.metallic = 0.32
-			mat.roughness = 0.38
-			mat.heightmap_enabled = true
-			mat.heightmap_texture = tex["bump"] as Texture2D
-			mat.heightmap_scale = 0.035
+	var mat := StandardMaterial3D.new()
+	match name:
+		"obsidian_stone":
+			var d := _make_obsidian_texture()
+			mat.albedo_texture = d["albedo"]
+			mat.normal_enabled = true
+			mat.normal_texture = d["bump"]
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 1.0, 1.0)
-			mat.emission_texture = tex["emissive"] as Texture2D
-			mat.emission_energy_multiplier = 1.45
-			mat.uv1_scale = Vector3(2.0, 4.0, 1.0)
-
-		"obsidian_pillar", "ruin_stone":
-			mat.albedo_texture = _make_brushed_metal_texture(Color(0.11, 0.10, 0.15))
-			mat.metallic = 0.25
-			mat.roughness = 0.56
-
-		"rune_wall":
-			var rtex: Dictionary = _make_rune_wall_texture()
-			mat.albedo_texture = rtex["albedo"] as Texture2D
-			mat.metallic = 0.36
-			mat.roughness = 0.35
-			mat.emission_enabled = true
-			mat.emission = Color(1.0, 1.0, 1.0)
-			mat.emission_texture = rtex["emissive"] as Texture2D
-			mat.emission_energy_multiplier = 2.1
-
-		"gold_metal", "gold_trim":
-			mat.albedo_texture = _make_brushed_metal_texture(Color(0.98, 0.78, 0.25))
-			mat.metallic = 0.95
-			mat.roughness = 0.17
-
-		"gold_coin":
-			mat.albedo_texture = _make_brushed_metal_texture(Color(1.0, 0.84, 0.26))
-			mat.metallic = 0.95
-			mat.roughness = 0.15
-			mat.emission_enabled = true
-			mat.emission = Color(0.85, 0.62, 0.10)
-			mat.emission_energy_multiplier = 0.35
-
-		"bronze_dark":
-			mat.albedo_texture = _make_brushed_metal_texture(Color(0.28, 0.19, 0.12))
-			mat.metallic = 0.88
-			mat.roughness = 0.34
-
-		"armor_dark", "drone_body":
-			mat.albedo_texture = _make_brushed_metal_texture(Color(0.11, 0.12, 0.17))
-			mat.metallic = 0.84
-			mat.roughness = 0.28
-
-		"armor_silver", "steel_metal", "blade_steel":
-			mat.albedo_texture = _make_brushed_metal_texture(Color(0.72, 0.77, 0.84))
-			mat.metallic = 0.92
-			mat.roughness = 0.20
-
-		"visor_cyan", "neon_cyan":
-			mat.albedo_color = Color(0.08, 0.95, 1.0)
-			mat.metallic = 0.15
-			mat.roughness = 0.12
-			mat.emission_enabled = true
-			mat.emission = Color(0.0, 0.92, 1.0)
-			mat.emission_energy_multiplier = 2.6
-
-		"solar_core", "gold_glow":
-			mat.albedo_color = Color(1.0, 0.85, 0.35)
-			mat.metallic = 0.2
-			mat.roughness = 0.15
-			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.76, 0.18)
-			mat.emission_energy_multiplier = 2.4
-
-		"cape_gold":
-			mat.albedo_texture = _make_brushed_metal_texture(Color(0.95, 0.68, 0.14))
-			mat.metallic = 0.65
-			mat.roughness = 0.32
-			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			mat.emission_enabled = true
-			mat.emission = Color(0.65, 0.40, 0.05)
-			mat.emission_energy_multiplier = 0.22
-
-		"fire_core", "flame_glow":
-			mat.albedo_color = Color(1.0, 0.58, 0.14)
-			mat.roughness = 0.2
-			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.45, 0.06)
-			mat.emission_energy_multiplier = 3.0
-
-		"fire_tip":
-			mat.albedo_color = Color(0.95, 0.25, 0.08)
-			mat.metallic = 0.65
-			mat.roughness = 0.24
-			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.22, 0.04)
+			mat.emission_texture = d["emissive"]
 			mat.emission_energy_multiplier = 1.8
-
-		"enemy_red", "drone_eye":
-			mat.albedo_color = Color(1.0, 0.14, 0.18)
+			mat.roughness = 0.28
+			mat.metallic = 0.15
+		"gold_metal":
+			mat.albedo_texture = _make_brushed_metal_texture(Color(0.96, 0.76, 0.22))
+			mat.metallic = 0.95
 			mat.roughness = 0.15
+			mat.emission = Color(0.9, 0.6, 0.1)
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.10, 0.14)
-			mat.emission_energy_multiplier = 3.2
-
-		"shield_aura":
-			mat.albedo_color = Color(0.18, 0.92, 1.0, 0.24)
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			mat.roughness = 0.10
-			mat.emission_enabled = true
-			mat.emission = Color(0.10, 0.88, 1.0)
-			mat.emission_energy_multiplier = 1.9
-
-		"magnet_aura":
-			mat.albedo_color = Color(1.0, 0.78, 0.20, 0.28)
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			mat.roughness = 0.15
-			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.72, 0.16)
-			mat.emission_energy_multiplier = 1.9
-
-		_:
-			mat.albedo_color = Color(0.28, 0.28, 0.34)
-			mat.metallic = 0.55
+			mat.emission_energy_multiplier = 0.35
+		"bronze_dark":
+			mat.albedo_texture = _make_brushed_metal_texture(Color(0.35, 0.25, 0.15))
+			mat.metallic = 0.85
 			mat.roughness = 0.35
+		"obsidian_pillar":
+			var d := _make_obsidian_texture()
+			mat.albedo_texture = d["albedo"]
+			mat.roughness = 0.35
+			mat.metallic = 0.2
+		"armor_dark":
+			mat.albedo_texture = _make_brushed_metal_texture(Color(0.12, 0.14, 0.20))
+			mat.metallic = 0.80
+			mat.roughness = 0.25
+		"armor_cyan_glow":
+			mat.albedo_texture = _make_brushed_metal_texture(Color(0.05, 0.25, 0.35))
+			mat.metallic = 0.90
+			mat.roughness = 0.20
+			mat.emission_enabled = true
+			mat.emission = Color(0.0, 0.95, 1.0)
+			mat.emission_energy_multiplier = 2.2
+		"fire_core":
+			mat.albedo_color = Color(1.0, 0.55, 0.12)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.45, 0.05)
+			mat.emission_energy_multiplier = 3.5
+			mat.roughness = 0.1
+		"fire_tip":
+			mat.albedo_color = Color(1.0, 0.2, 0.1)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.15, 0.05)
+			mat.emission_energy_multiplier = 4.0
+		"rune_wall":
+			var d := _make_rune_wall_texture()
+			mat.albedo_texture = d["albedo"]
+			mat.emission_enabled = true
+			mat.emission_texture = d["emissive"]
+			mat.emission_energy_multiplier = 2.5
+			mat.roughness = 0.4
+			mat.metallic = 0.1
+		"shield_dome":
+			mat.albedo_color = Color(0.1, 0.8, 1.0, 0.32)
+			mat.transparency = StandardMaterial3D.TRANSPARENCY_ALPHA
+			mat.emission_enabled = true
+			mat.emission = Color(0.1, 0.9, 1.0)
+			mat.emission_energy_multiplier = 2.5
+			mat.roughness = 0.1
+		"magnet_aura":
+			mat.albedo_color = Color(1.0, 0.8, 0.2, 0.28)
+			mat.transparency = StandardMaterial3D.TRANSPARENCY_ALPHA
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.75, 0.15)
+			mat.emission_energy_multiplier = 2.8
+			mat.roughness = 0.1
+		_:
+			mat.albedo_color = Color(0.5, 0.5, 0.5)
 
-	_cache[key] = mat
+	_cache[name] = mat
 	return mat
