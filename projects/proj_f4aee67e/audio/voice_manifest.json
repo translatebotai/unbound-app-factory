@@ -1,0 +1,63 @@
+{
+  "title": "AUREUS RUNNER 3D",
+  "version": "1.0.0",
+  "language": "en",
+  "cues": [
+    {
+      "id": "intro_start",
+      "speaker": "Oracle Core",
+      "text": "Solar Guardian online. Outrun the Sentinel Grid across the Aureus Sanctum!",
+      "duration": 3.4,
+      "color": "#00f0ff"
+    },
+    {
+      "id": "shield_active",
+      "speaker": "Solar Core",
+      "text": "Aegis Shield deployed! Break straight through the iron blockade.",
+      "duration": 2.4,
+      "color": "#38f2ff"
+    },
+    {
+      "id": "magnet_active",
+      "speaker": "Solar Core",
+      "text": "Aureus Magnet field engaged. Harvesting temple gold.",
+      "duration": 2.4,
+      "color": "#ffd24d"
+    },
+    {
+      "id": "surge_combo",
+      "speaker": "Oracle Core",
+      "text": "Dual Solar Surge active — Shield & Magnet at full resonance!",
+      "duration": 2.6,
+      "color": "#ffe27a"
+    },
+    {
+      "id": "speed_tier_1",
+      "speaker": "Sanctum AI",
+      "text": "Warning: Temple bridge overdrive engaged. Reflexes locked.",
+      "duration": 2.6,
+      "color": "#ffaa33"
+    },
+    {
+      "id": "speed_tier_2",
+      "speaker": "Sanctum AI",
+      "text": "Critical velocity reached! Sentinel interceptors closing in.",
+      "duration": 2.8,
+      "color": "#ff5533"
+    },
+    {
+      "id": "shield_break",
+      "speaker": "Solar Core",
+      "text": "Impact absorbed! Aegis barrier shattered.",
+      "duration": 2.0,
+      "color": "#ff7a45"
+    },
+    {
+      "id": "game_over",
+      "speaker": "Oracle Core",
+      "text": "Sanctum link severed. Reconstruct Solar Guardian to run again.",
+      "duration": 3.2,
+      "color": "#ff4d5a"
+    }
+  ]
+}
