@@ -1,0 +1,92 @@
+[
+  {
+    "id": "intro_wakeup",
+    "text": "Yeh darwaza band hai... mujhe chupchap haveli ki sunehri chabi dhoondhni hogi!",
+    "audio_path": "res:\/\/audio\/intro_wakeup.mp3",
+    "duration": 5.5,
+    "character": "Character1",
+    "voice": "Puck",
+    "file": "line_1.wav"
+  },
+  {
+    "id": "pickup_fuse",
+    "text": "Fuse mil gaya! Ab main gate ke power box mein ise laga sakta hoon.",
+    "audio_path": "res:\/\/audio\/pickup_fuse.mp3",
+    "duration": 4.2,
+    "character": "Character2",
+    "voice": "Charon",
+    "file": "line_2.wav"
+  },
+  {
+    "id": "pickup_key",
+    "text": "Sunehri Master Chabi mil gayi! Ab jaldi Main Exit Hall ki taraf bhagna hoga!",
+    "audio_path": "res:\/\/audio\/pickup_key.mp3",
+    "duration": 4.8,
+    "character": "Character3",
+    "voice": "Algenib",
+    "file": "line_3.wav"
+  },
+  {
+    "id": "hide_almirah",
+    "text": "Shhh... saans mat lo, woh pret corridor mein ghoom raha hai.",
+    "audio_path": "res:\/\/audio\/hide_almirah.mp3",
+    "duration": 4,
+    "character": "Character4",
+    "voice": "alloy",
+    "file": "line_4.wav"
+  },
+  {
+    "id": "monster_spot",
+    "text": "Bhaago! Usne dekh liya... kisi Almirah mein chhup jao!",
+    "audio_path": "res:\/\/audio\/monster_spot.mp3",
+    "duration": 3.5,
+    "character": "Character5",
+    "voice": "echo",
+    "file": "line_5.wav"
+  },
+  {
+    "id": "need_items",
+    "text": "Main Gate lock hai! Store Room se Fuse aur Sunehri Chabi dono laani hogi.",
+    "audio_path": "res:\/\/audio\/need_items.mp3",
+    "duration": 4.5,
+    "character": "Character6",
+    "voice": "fable",
+    "file": "line_6.wav"
+  },
+  {
+    "id": "need_fuse",
+    "text": "Chabi hai, par lock mein bijli nahi hai! Pehle Store Room se Fuse lao.",
+    "audio_path": "res:\/\/audio\/need_fuse.mp3",
+    "duration": 4.2,
+    "character": "Character7",
+    "voice": "onyx",
+    "file": "line_7.wav"
+  },
+  {
+    "id": "need_key",
+    "text": "Fuse lag gaya, ab darwaza kholne ke liye Sunehri Chabi chahiye!",
+    "audio_path": "res:\/\/audio\/need_key.mp3",
+    "duration": 4,
+    "character": "Character8",
+    "voice": "nova",
+    "file": "line_8.wav"
+  },
+  {
+    "id": "day_respawn",
+    "text": "Naya din... par yeh bhootiya haveli abhi bhi mera peecha kar rahi hai.",
+    "audio_path": "res:\/\/audio\/day_respawn.mp3",
+    "duration": 4.2,
+    "character": "Character9",
+    "voice": "shimmer",
+    "file": "line_9.wav"
+  },
+  {
+    "id": "escaped_victory",
+    "text": "Darwaza khul gaya! Main is shraapit haveli se zinda bach nikla!",
+    "audio_path": "res:\/\/audio\/escaped_victory.mp3",
+    "duration": 5,
+    "character": "Character10",
+    "voice": "hi-in-x-hia-local",
+    "file": "line_10.wav"
+  }
+]
