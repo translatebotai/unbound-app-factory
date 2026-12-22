@@ -1,7 +1,7 @@
 {
   "project_dir": "projects\/proj_f4aee67e",
   "build_mode": "game",
-  "app_name": "Aureus Runner 3D",
+  "app_name": "Aureus Runner",
   "duration_frames": "360",
   "workflow": "unbound-godot.yml"
 }
