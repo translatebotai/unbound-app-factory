@@ -2,7 +2,7 @@
 ; It's best edited using the editor UI and not directly,
 ; since the parameters that go here are not all obvious.
 ;
-; V 4.3 - Unbound Forge Studio Godot 4 Android Release Build
+; V 4.3 - Unbound Forge Studio Godot 4 Android Release Build (v1.0.1 Portrait & Multi-Touch Enhanced)
 
 [application]
 
@@ -13,11 +13,17 @@ config/icon="res://icon.svg"
 
 [display]
 
-window/size/viewport_width=1080
-window/size/viewport_height=1920
-window/size/mode=3
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/size/mode=0
+window/handheld/orientation=1
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+window/stretch/aspect="expand"
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+pointing/emulate_touch_from_mouse=true
 
 [input]
 
