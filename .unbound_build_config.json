@@ -1,0 +1,7 @@
+{
+  "project_dir": "projects\/proj_0e34fb5e",
+  "build_mode": "game",
+  "app_name": "TempleCoinCollector",
+  "duration_frames": "360",
+  "workflow": "unbound-godot.yml"
+}
