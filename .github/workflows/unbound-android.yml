@@ -4,7 +4,8 @@ on:
     inputs:
       project_dir:
         description: 'Project subdirectory'
-        required: true
+        required: false
+        default: '.'
       app_name:
         description: 'App display name'
         required: false
@@ -64,7 +65,11 @@ jobs:
         env:
           INPUT_DIR: ${{ github.event.inputs.project_dir }}
         run: |
-          PROJECT_DIR="${INPUT_DIR:-.}"
+          PROJECT_DIR="${INPUT_DIR:-}"
+          if [ -z "$PROJECT_DIR" ] && [ -f .unbound_build_config.json ]; then
+            PROJECT_DIR=$(python3 -c "import json; d=json.load(open('.unbound_build_config.json')); print(d.get('project_dir', '.'))" 2>/dev/null || echo ".")
+          fi
+          PROJECT_DIR="${PROJECT_DIR:-.}"
           if [ "$PROJECT_DIR" = "." ] && [ -d android_project ]; then
             PROJECT_DIR="android_project"
           fi
