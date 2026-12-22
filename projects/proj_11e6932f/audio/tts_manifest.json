@@ -1,0 +1,112 @@
+[
+  {
+    "id": "intro_wakeup",
+    "speaker": "Protagonist",
+    "text": "Yeh darwaza band hai... mujhe chupchap haveli ki sunehri chabi dhoondhni hogi!",
+    "audio_path": "res:\/\/audio\/intro_wakeup.mp3",
+    "duration": 5.5,
+    "trigger": "game_start",
+    "character": "Character1",
+    "voice": "Puck",
+    "file": "line_1.wav"
+  },
+  {
+    "id": "door_locked_exit",
+    "speaker": "Protagonist",
+    "text": "Main exit darwaza band hai! Store Room se Fuse aur sunehri chabi laani hogi.",
+    "audio_path": "res:\/\/audio\/door_locked_exit.mp3",
+    "duration": 4.5,
+    "trigger": "exit_locked",
+    "character": "Character2",
+    "voice": "Charon",
+    "file": "line_2.wav"
+  },
+  {
+    "id": "pickup_fuse",
+    "speaker": "Protagonist",
+    "text": "Fuse mil gaya! Ab bas sunehri master chabi chahiye.",
+    "audio_path": "res:\/\/audio\/pickup_fuse.mp3",
+    "duration": 3.5,
+    "trigger": "fuse_picked",
+    "character": "Character3",
+    "voice": "Algenib",
+    "file": "line_3.wav"
+  },
+  {
+    "id": "pickup_key",
+    "speaker": "Protagonist",
+    "text": "Sunehri chabi mil gayi! Chupchap Main Exit Hall ki taraf niklo.",
+    "audio_path": "res:\/\/audio\/pickup_key.mp3",
+    "duration": 3.8,
+    "trigger": "key_picked",
+    "character": "Character4",
+    "voice": "alloy",
+    "file": "line_4.wav"
+  },
+  {
+    "id": "fuse_installed",
+    "speaker": "Protagonist",
+    "text": "Fuse box chalu ho gaya! Ab sunehri chabi se taala kholo.",
+    "audio_path": "res:\/\/audio\/fuse_installed.mp3",
+    "duration": 3.5,
+    "trigger": "fuse_installed",
+    "character": "Character5",
+    "voice": "echo",
+    "file": "line_5.wav"
+  },
+  {
+    "id": "hide_enter",
+    "speaker": "Protagonist",
+    "text": "Shhh... saans mat lo... woh aas-paas hi hai!",
+    "audio_path": "res:\/\/audio\/hide_enter.mp3",
+    "duration": 3,
+    "trigger": "hide_enter",
+    "character": "Character6",
+    "voice": "fable",
+    "file": "line_6.wav"
+  },
+  {
+    "id": "ghost_chase",
+    "speaker": "Bhoot",
+    "text": "Kaun hai wahan? Bhaag kar kahan jaoge!",
+    "audio_path": "res:\/\/audio\/ghost_chase.mp3",
+    "duration": 3,
+    "trigger": "enemy_chase",
+    "character": "Character7",
+    "voice": "onyx",
+    "file": "line_7.wav"
+  },
+  {
+    "id": "ghost_lost",
+    "speaker": "Bhoot",
+    "text": "Hmm... lagta hai koi nahi hai...",
+    "audio_path": "res:\/\/audio\/ghost_lost.mp3",
+    "duration": 2.6,
+    "trigger": "enemy_lost",
+    "character": "Character8",
+    "voice": "nova",
+    "file": "line_8.wav"
+  },
+  {
+    "id": "day_caught",
+    "speaker": "Narrator",
+    "text": "Usne tumhein pakad liya! Phir se koshish karo...",
+    "audio_path": "res:\/\/audio\/day_caught.mp3",
+    "duration": 3.2,
+    "trigger": "jumpscare",
+    "character": "Character9",
+    "voice": "shimmer",
+    "file": "line_9.wav"
+  },
+  {
+    "id": "escape_win",
+    "speaker": "Protagonist",
+    "text": "Shabash! Tum zinda is bhootiya haveli se bach nikle!",
+    "audio_path": "res:\/\/audio\/escape_win.mp3",
+    "duration": 4.2,
+    "trigger": "victory",
+    "character": "Character10",
+    "voice": "hi-in-x-hia-local",
+    "file": "line_10.wav"
+  }
+]

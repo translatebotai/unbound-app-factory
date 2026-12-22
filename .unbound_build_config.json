@@ -1,7 +1,7 @@
 {
-  "project_dir": "projects\/proj_b9ad52ee",
+  "project_dir": "projects\/proj_11e6932f",
   "build_mode": "game",
-  "app_name": "Haveli Escape 3D",
+  "app_name": "Haveli Escape",
   "duration_frames": "360",
   "workflow": "unbound-godot.yml"
 }
