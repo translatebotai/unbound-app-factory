@@ -210,44 +210,50 @@ jobs:
           python3 - << 'PYEOF'
           import json, os, subprocess, sys
           pdir = os.environ.get("PROJECT_DIR", ".")
-          mpath = os.path.join(pdir, "audio", "voice_manifest.json")
-          if not os.path.exists(mpath) or os.path.getsize(mpath) == 0:
-              print("No voice_manifest.json found; skipping optional Edge-TTS synthesis.")
-              sys.exit(0)
-          try:
-              with open(mpath, "r", encoding="utf-8") as f:
-                  raw = json.load(f)
-          except Exception as exc:
-              print(f"Non-fatal: invalid voice_manifest.json ({exc}); skipping Edge-TTS.")
+          candidate_manifests = [
+              os.path.join(pdir, "audio", "tts_manifest.json"),
+              os.path.join(pdir, "audio", "voice_manifest.json")
+          ]
+          existing_manifests = [p for p in candidate_manifests if os.path.exists(p) and os.path.getsize(p) > 0]
+          if not existing_manifests:
+              print("No audio/tts_manifest.json or voice_manifest.json found; skipping optional Edge-TTS synthesis.")
               sys.exit(0)
 
           items = []
-          if isinstance(raw, list):
-              for idx, entry in enumerate(raw):
-                  if isinstance(entry, dict):
-                      items.append(entry)
-                  elif isinstance(entry, str) and entry.strip():
-                      items.append({"file": f"line_{idx + 1}.mp3", "text": entry.strip()})
-          elif isinstance(raw, dict):
-              nested = None
-              for key in ("entries", "voices", "files", "lines", "dialogue"):
-                  if isinstance(raw.get(key), list):
-                      nested = raw.get(key)
-                      break
-              if isinstance(nested, list):
-                  for idx, entry in enumerate(nested):
+          for mpath in existing_manifests:
+              try:
+                  with open(mpath, "r", encoding="utf-8") as f:
+                      raw = json.load(f)
+              except Exception as exc:
+                  print(f"Non-fatal: invalid manifest {mpath} ({exc}); skipping.")
+                  continue
+
+              if isinstance(raw, list):
+                  for idx, entry in enumerate(raw):
                       if isinstance(entry, dict):
                           items.append(entry)
                       elif isinstance(entry, str) and entry.strip():
                           items.append({"file": f"line_{idx + 1}.mp3", "text": entry.strip()})
-              else:
-                  for k, v in raw.items():
-                      if isinstance(v, dict):
-                          d = dict(v)
-                          d.setdefault("file", str(k))
-                          items.append(d)
-                      elif isinstance(v, str) and v.strip():
-                          items.append({"file": str(k), "text": v.strip()})
+              elif isinstance(raw, dict):
+                  nested = None
+                  for key in ("entries", "voices", "files", "lines", "dialogue"):
+                      if isinstance(raw.get(key), list):
+                          nested = raw.get(key)
+                          break
+                  if isinstance(nested, list):
+                      for idx, entry in enumerate(nested):
+                          if isinstance(entry, dict):
+                              items.append(entry)
+                          elif isinstance(entry, str) and entry.strip():
+                              items.append({"file": f"line_{idx + 1}.mp3", "text": entry.strip()})
+                  else:
+                      for k, v in raw.items():
+                          if isinstance(v, dict):
+                              d = dict(v)
+                              d.setdefault("file", str(k))
+                              items.append(d)
+                          elif isinstance(v, str) and v.strip():
+                              items.append({"file": str(k), "text": v.strip()})
 
           pending = []
           for idx, obj in enumerate(items):
@@ -331,7 +337,7 @@ jobs:
           dedicated_server=false
           custom_features=""
           export_filter="all_resources"
-          include_filter=""
+          include_filter="audio/*, assets/*, *.json, *.mp3, *.wav, *.glb"
           exclude_filter=""
           export_path=""
           encryption_include_filters=""
@@ -369,6 +375,22 @@ jobs:
               open(preset_path, "w", encoding="utf-8").write(txt)
           PYEOF
           /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
+
+      - name: Godot 4 Headless Runtime Boot Smoke-Test (10 Frames)
+        run: |
+          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
+          set -o pipefail
+          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --quit-after 10 2>&1 | tee /tmp/godot_boot_test.log
+          BOOT_RC=${PIPESTATUS[0]}
+          if [ "$BOOT_RC" -ne 0 ] || grep -Eiq "(SCRIPT ERROR:|Parse Error:|Cannot open file|Invalid get index|Invalid call|Null instance|Segmentation fault)" /tmp/godot_boot_test.log; then
+            echo "##[error]Godot Headless Boot Smoke-Test Failed (exit=$BOOT_RC):"
+            grep -Ei -C 3 "(SCRIPT ERROR:|Parse Error:|Cannot open file|Invalid get index|Invalid call|Null instance|Segmentation fault|ERROR:)" /tmp/godot_boot_test.log | head -n 90 || tail -n 60 /tmp/godot_boot_test.log
+            exit 1
+          fi
+
+      - name: Export & Sign Godot 4 Android APK
+        if: env.BUILD_MODE == 'game'
+        run: |
           /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --export-release "Android" "$PWD/out_apk/game-release.apk"
           APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
           ZIPALIGN=$(find "$ANDROID_SDK_ROOT/build-tools" -name zipalign | sort -V | tail -n 1)
@@ -397,8 +419,16 @@ jobs:
           /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
           xvfb-run -a /tmp/godot_bin/godot --rendering-driver opengl3 --path "$PROJECT_DIR" \
             --write-movie "$PWD/out_video/render.avi" --fixed-fps 30 --quit-after "$DURATION_FRAMES"
-          if ls "$PROJECT_DIR/audio/"*.mp3 1> /dev/null 2>&1; then
-            ls "$PROJECT_DIR/audio/"*.mp3 | sort | sed "s/^/file '/;s/$/'/" > /tmp/concat.txt
+          rm -f /tmp/concat.txt /tmp/dialogue.m4a /tmp/aud_*.wav
+          AUD_IDX=0
+          for f in "$PROJECT_DIR/audio/"*.mp3 "$PROJECT_DIR/audio/"*.wav; do
+            [ -f "$f" ] || continue
+            AUD_IDX=$((AUD_IDX + 1))
+            if ffmpeg -y -i "$f" -ar 44100 -ac 2 "/tmp/aud_${AUD_IDX}.wav" 2>/dev/null; then
+              echo "file '/tmp/aud_${AUD_IDX}.wav'" >> /tmp/concat.txt
+            fi
+          done
+          if [ -s /tmp/concat.txt ]; then
             ffmpeg -y -f concat -safe 0 -i /tmp/concat.txt -c:a aac /tmp/dialogue.m4a || true
             if [ -f /tmp/dialogue.m4a ]; then
               ffmpeg -y -i out_video/render.avi -i /tmp/dialogue.m4a -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest out_video/cartoon_episode.mp4
