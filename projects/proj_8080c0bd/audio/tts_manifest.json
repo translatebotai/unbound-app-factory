@@ -1,0 +1,34 @@
+[
+  {
+    "id": "intro",
+    "speaker": "Narrator",
+    "file": "intro_hi.wav",
+    "text": "Yeh darwaza band hai... mujhe chupchap haveli ki sunehri chabi dhoondhni hogi!",
+    "character": "Character1",
+    "voice": "Puck"
+  },
+  {
+    "id": "ghost",
+    "speaker": "Narrator",
+    "file": "ghost_hi.wav",
+    "text": "Koi aa raha hai! Almirah mein chhup jao!",
+    "character": "Character2",
+    "voice": "Charon"
+  },
+  {
+    "id": "hide",
+    "speaker": "Narrator",
+    "file": "hide_hi.wav",
+    "text": "Shhh... Almirah mein chhup gaye, bhoot chala jayega.",
+    "character": "Character3",
+    "voice": "Algenib"
+  },
+  {
+    "id": "win",
+    "speaker": "Narrator",
+    "file": "win_hi.wav",
+    "text": "Sunehri chabi aur fuse se main darwaza khul gaya! Tum haveli se bach gaye!",
+    "character": "Character4",
+    "voice": "alloy"
+  }
+]
