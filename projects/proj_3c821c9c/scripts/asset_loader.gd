@@ -173,22 +173,6 @@ static func build_static_cylinder(parent: Node3D, radius: float, height: float, 
 	parent.add_child(body)
 	return body
 
-static func load_audio_safe(path: String) -> AudioStream:
-	if path.is_empty():
-		return null
-	if ResourceLoader.exists(path):
-		var res := load(path)
-		if res is AudioStream:
-			return res
-	if FileAccess.file_exists(path) and path.to_lower().ends_with(".mp3"):
-		var f := FileAccess.open(path, FileAccess.READ)
-		if f != null:
-			var stream := AudioStreamMP3.new()
-			stream.data = f.get_buffer(f.get_length())
-			f.close()
-			return stream
-	return null
-
 static func play_animation_safe(root: Node, target_name: String, blend: float = 0.2, speed: float = 1.0) -> bool:
 	var anim_player := find_animation_player(root)
 	if anim_player == null:
