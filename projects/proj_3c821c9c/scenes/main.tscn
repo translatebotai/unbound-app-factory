@@ -1,0 +1,34 @@
+[gd_scene load_steps=3 format=3 uid="uid://haveli_escape_main"]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+
+[sub_resource type="Environment" id="Environment_haveli"]
+background_mode = 1
+background_color = Color(0.018, 0.02, 0.032, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.14, 0.145, 0.19, 1)
+ambient_light_energy = 0.52
+tonemap_mode = 2
+tonemap_exposure = 1.08
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.03, 0.032, 0.048, 1)
+fog_light_energy = 0.7
+fog_density = 0.06
+fog_depth_begin = 3.5
+fog_depth_end = 24.0
+volumetric_fog_enabled = false
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_haveli")
+
+[node name="WorldRoot" type="Node3D" parent="."]
+
+[node name="AudioTTS" type="AudioStreamPlayer" parent="."]
+bus = &"Master"
+
+[node name="AudioSFX" type="AudioStreamPlayer" parent="."]
+bus = &"Master"

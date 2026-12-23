@@ -1,0 +1,128 @@
+[
+  {
+    "id": "intro_wakeup",
+    "file": "intro_wakeup.wav",
+    "speaker": "Yatri",
+    "text": "Yeh darwaza band hai... mujhe chupchap haveli ki sunehri chabi dhoondhni hogi!",
+    "duration": 5.5,
+    "character": "Character1",
+    "voice": "Puck"
+  },
+  {
+    "id": "door_open",
+    "file": "door_open.wav",
+    "speaker": "Yatri",
+    "text": "Aah... darwaza khul gaya. Dheere chalo, bahar koi ghoom raha hai...",
+    "duration": 4,
+    "character": "Character2",
+    "voice": "Charon"
+  },
+  {
+    "id": "exit_locked_both",
+    "file": "exit_locked_both.wav",
+    "speaker": "Yatri",
+    "text": "Mukhya darwaza lock hai! Store Room se Fuse aur Sunehri Chabi laani hogi.",
+    "duration": 4.6,
+    "character": "Character3",
+    "voice": "Algenib"
+  },
+  {
+    "id": "exit_need_fuse",
+    "file": "exit_need_fuse.wav",
+    "speaker": "Yatri",
+    "text": "Chabi toh hai, par bijli band hai... pehle Fuse box mein Fuse lagao!",
+    "duration": 4.2,
+    "character": "Character4",
+    "voice": "alloy"
+  },
+  {
+    "id": "exit_need_key",
+    "file": "exit_need_key.wav",
+    "speaker": "Yatri",
+    "text": "Power chalu ho gaya... ab Sunehri Master Key se yeh tala kholna hai!",
+    "duration": 4.2,
+    "character": "Character5",
+    "voice": "echo"
+  },
+  {
+    "id": "pickup_fuse",
+    "file": "pickup_fuse.wav",
+    "speaker": "Yatri",
+    "text": "Fuse mil gaya! Ab isey Main Exit Hall ke Fuse Box mein lagana hoga.",
+    "duration": 4.2,
+    "character": "Character6",
+    "voice": "fable"
+  },
+  {
+    "id": "pickup_key",
+    "file": "pickup_key.wav",
+    "speaker": "Yatri",
+    "text": "Yeh rahi haveli ki Sunehri Master Key! Chupchap Main Exit ki taraf bhago!",
+    "duration": 4.5,
+    "character": "Character7",
+    "voice": "onyx"
+  },
+  {
+    "id": "fuse_installed",
+    "file": "fuse_installed.wav",
+    "speaker": "Yatri",
+    "text": "Fuse lag gaya! Darwaze ka lock khul sakta hai... aawaz se hoshyaar rehna!",
+    "duration": 4.4,
+    "character": "Character8",
+    "voice": "nova"
+  },
+  {
+    "id": "hide_enter",
+    "file": "hide_enter.wav",
+    "speaker": "Yatri",
+    "text": "Saans rok lo... shayad woh mujhe dekh na paye.",
+    "duration": 3.4,
+    "character": "Character9",
+    "voice": "shimmer"
+  },
+  {
+    "id": "monster_spot",
+    "file": "monster_spot.wav",
+    "speaker": "Bhoot",
+    "text": "Tum yahan se zinda nahi ja sakte... maine tumhe dekh liya!",
+    "duration": 3.6,
+    "character": "Character10",
+    "voice": "hi-in-x-hia-local"
+  },
+  {
+    "id": "monster_lost",
+    "file": "monster_lost.wav",
+    "speaker": "Bhoot",
+    "text": "Kahan chhup gaye... zyada der bach nahi paoge...",
+    "duration": 3.5,
+    "character": "Character11",
+    "voice": "hi-in-x-hid-local"
+  },
+  {
+    "id": "caught_respawn",
+    "file": "caught_respawn.wav",
+    "speaker": "Yatri",
+    "text": "Nahi! Usne mujhe pakad liya... phir se kamre mein uth gaya hoon.",
+    "duration": 4.2,
+    "character": "Character12",
+    "voice": "hi-in-x-hic-local"
+  },
+  {
+    "id": "game_over",
+    "file": "game_over.wav",
+    "speaker": "Bhoot",
+    "text": "Paanch raatein khatam... ab yeh haveli hamesha ke liye tumhari qaid hai!",
+    "duration": 5,
+    "character": "Character13",
+    "voice": "en-in-x-enc-local"
+  },
+  {
+    "id": "escape_win",
+    "file": "escape_win.wav",
+    "speaker": "Yatri",
+    "text": "Shukar hai! Main haveli se bahar nikal gaya... aakhirkaar azaadi mil gayi!",
+    "duration": 5,
+    "character": "Character14",
+    "voice": "en-in-x-end-local"
+  }
+]
