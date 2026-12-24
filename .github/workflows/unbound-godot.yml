@@ -205,19 +205,324 @@ jobs:
           cp -n /tmp/cc0_assets/*.glb "$PROJECT_DIR/assets/models/" 2>/dev/null || true
           cp -n /tmp/cc0_assets/*.glb "$PROJECT_DIR/assets/cc0/" 2>/dev/null || true
 
-      - name: Synthesize Missing Voice Audio via Edge-TTS
+      - name: Fetch Optional assets_manifest.json CC0 Models, PBR Textures & SFX
         run: |
           python3 - << 'PYEOF'
-          import json, os, subprocess, sys
+          import json, math, os, shutil, struct, subprocess, urllib.request, wave, zlib
+          pdir = os.environ.get("PROJECT_DIR", ".")
+          mpath = os.path.join(pdir, "assets_manifest.json")
+          cdir = "/tmp/cc0_assets"
+          if not os.path.exists(mpath) or os.path.getsize(mpath) == 0:
+              print("No assets_manifest.json found; skipping optional CC0 asset fetch.")
+          else:
+              CC0_SHORTCUT_CATALOG = {
+                  # Verified 3D CC0 GLB Models & Procedural Geometry Specs
+                  "character_human": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb", (0.6, 1.75, 0.4), [0.85, 0.68, 0.32, 1.0]),
+                  "human": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb", (0.6, 1.75, 0.4), [0.85, 0.68, 0.32, 1.0]),
+                  "player": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb", (0.6, 1.75, 0.4), [0.85, 0.68, 0.32, 1.0]),
+                  "hero": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb", (0.6, 1.75, 0.4), [0.85, 0.68, 0.32, 1.0]),
+                  "enemy_monster": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BrainStem/glTF-Binary/BrainStem.glb", (0.8, 1.95, 0.55), [0.55, 0.14, 0.14, 1.0]),
+                  "monster": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BrainStem/glTF-Binary/BrainStem.glb", (0.8, 1.95, 0.55), [0.55, 0.14, 0.14, 1.0]),
+                  "granny": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BrainStem/glTF-Binary/BrainStem.glb", (0.7, 1.68, 0.45), [0.48, 0.20, 0.20, 1.0]),
+                  "horror_character": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BrainStem/glTF-Binary/BrainStem.glb", (0.75, 1.85, 0.48), [0.42, 0.15, 0.18, 1.0]),
+                  "character_villager": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb", (0.6, 1.65, 0.4), [0.35, 0.62, 0.88, 1.0]),
+                  "fox": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb", (0.5, 0.7, 1.1), [0.85, 0.45, 0.15, 1.0]),
+                  "lantern": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Lantern/glTF-Binary/Lantern.glb", (0.25, 0.48, 0.25), [0.88, 0.72, 0.25, 1.0]),
+                  "flashlight": ("glb", os.path.join(cdir, "flashlight.glb"), (0.08, 0.08, 0.26), [0.85, 0.72, 0.25, 1.0]),
+                  "car": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb", (1.9, 1.35, 4.1), [0.82, 0.22, 0.22, 1.0]),
+                  "car_sedan": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb", (1.9, 1.35, 4.1), [0.82, 0.22, 0.22, 1.0]),
+                  "crate": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb", (1.0, 1.0, 1.0), [0.52, 0.36, 0.20, 1.0]),
+                  "crate_wood": ("glb", "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb", (1.0, 1.0, 1.0), [0.52, 0.36, 0.20, 1.0]),
+                  "wooden_door": ("glb", os.path.join(cdir, "door_wood.glb"), (1.05, 2.2, 0.10), [0.38, 0.24, 0.13, 1.0]),
+                  "door_wood": ("glb", os.path.join(cdir, "door_wood.glb"), (1.05, 2.2, 0.10), [0.38, 0.24, 0.13, 1.0]),
+                  "door": ("glb", os.path.join(cdir, "door_wood.glb"), (1.05, 2.2, 0.10), [0.38, 0.24, 0.13, 1.0]),
+                  "bed": ("glb", os.path.join(cdir, "bed_hide.glb"), (1.35, 0.65, 2.1), [0.36, 0.20, 0.18, 1.0]),
+                  "wardrobe": ("glb", os.path.join(cdir, "wardrobe_hide.glb"), (1.15, 2.15, 0.75), [0.30, 0.19, 0.11, 1.0]),
+                  "closet": ("glb", os.path.join(cdir, "wardrobe_hide.glb"), (1.15, 2.15, 0.75), [0.30, 0.19, 0.11, 1.0]),
+                  "chair": ("glb", "", (0.55, 0.92, 0.55), [0.46, 0.30, 0.18, 1.0]),
+                  "table": ("glb", "", (1.50, 0.78, 0.90), [0.42, 0.27, 0.15, 1.0]),
+                  "desk": ("glb", "", (1.45, 0.76, 0.75), [0.38, 0.25, 0.15, 1.0]),
+                  "bookshelf": ("glb", "", (1.10, 2.10, 0.40), [0.34, 0.21, 0.12, 1.0]),
+                  "barrel": ("glb", "", (0.70, 0.98, 0.70), [0.45, 0.28, 0.16, 1.0]),
+                  "key": ("glb", os.path.join(cdir, "key_gold.glb"), (0.28, 0.06, 0.55), [0.95, 0.78, 0.18, 1.0]),
+                  "coin": ("glb", os.path.join(cdir, "coin_gold.glb"), (0.35, 0.35, 0.06), [0.98, 0.82, 0.22, 1.0]),
+                  "rock": ("glb", "", (1.20, 0.85, 1.15), [0.42, 0.43, 0.45, 1.0]),
+                  "tree": ("glb", "", (0.85, 3.60, 0.85), [0.22, 0.45, 0.20, 1.0]),
+                  # PBR Surface Textures (.png / .jpg)
+                  "wood_albedo": ("tex", "wood", (116, 74, 42)),
+                  "wood_normal": ("tex", "normal", (128, 128, 255)),
+                  "wood_roughness": ("tex", "rough", (185, 185, 185)),
+                  "brick_albedo": ("tex", "brick", (132, 60, 48)),
+                  "brick_normal": ("tex", "normal", (128, 128, 255)),
+                  "stone_albedo": ("tex", "stone", (104, 106, 112)),
+                  "stone_normal": ("tex", "normal", (128, 128, 255)),
+                  "metal_albedo": ("tex", "metal", (142, 148, 156)),
+                  "metal_roughness": ("tex", "rough", (95, 95, 95)),
+                  "floor_tile_albedo": ("tex", "tile", (96, 94, 88)),
+                  "wall_plaster_albedo": ("tex", "plaster", (174, 166, 148)),
+                  "grass_albedo": ("tex", "grass", (62, 112, 52)),
+                  "dirt_albedo": ("tex", "stone", (96, 72, 50)),
+                  # Procedural CC0 Sound Effects (.ogg / .wav)
+                  "footstep_sfx": ("sfx", "footstep"),
+                  "door_creak_sfx": ("sfx", "door_creak"),
+                  "pickup_sfx": ("sfx", "pickup"),
+                  "unlock_sfx": ("sfx", "unlock"),
+                  "heartbeat_sfx": ("sfx", "heartbeat"),
+                  "jumpscare_sfx": ("sfx", "jumpscare"),
+                  "ambient_drone_sfx": ("sfx", "ambient_drone"),
+                  "button_click_sfx": ("sfx", "button_click"),
+                  "engine_hum_sfx": ("sfx", "engine_hum"),
+                  "explosion_sfx": ("sfx", "explosion"),
+              }
+
+              def make_box_glb(out_path, sx, sy, sz, rgba):
+                  hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+                  positions = [
+                      -hx,-hy, hz,  hx,-hy, hz,  hx, hy, hz, -hx, hy, hz,
+                       hx,-hy,-hz, -hx,-hy,-hz, -hx, hy,-hz,  hx, hy,-hz,
+                      -hx, hy, hz,  hx, hy, hz,  hx, hy,-hz, -hx, hy,-hz,
+                      -hx,-hy,-hz,  hx,-hy,-hz,  hx,-hy, hz, -hx,-hy, hz,
+                       hx,-hy, hz,  hx,-hy,-hz,  hx, hy,-hz,  hx, hy, hz,
+                      -hx,-hy,-hz, -hx,-hy, hz, -hx, hy, hz, -hx, hy,-hz
+                  ]
+                  normals = [
+                      0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+                      0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0,
+                      1,0,0, 1,0,0, 1,0,0, 1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0
+                  ]
+                  indices = []
+                  for f in range(6):
+                      b = f * 4
+                      indices.extend([b, b+1, b+2, b, b+2, b+3])
+                  bdata = struct.pack("<" + "f"*len(positions), *positions) + struct.pack("<" + "f"*len(normals), *normals) + struct.pack("<" + "H"*len(indices), *indices)
+                  while len(bdata) % 4 != 0:
+                      bdata += b"\x00"
+                  plen, nlen, ilen = len(positions)*4, len(normals)*4, len(indices)*2
+                  gltf = {
+                      "asset": {"version": "2.0", "generator": "UnboundForgeCC0"},
+                      "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "translation": [0.0, hy, 0.0]}],
+                      "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 2, "material": 0}]}],
+                      "materials": [{"pbrMetallicRoughness": {"baseColorFactor": rgba, "metallicFactor": 0.25, "roughnessFactor": 0.65}}],
+                      "buffers": [{"byteLength": len(bdata)}],
+                      "bufferViews": [
+                          {"buffer": 0, "byteOffset": 0, "byteLength": plen, "target": 34962},
+                          {"buffer": 0, "byteOffset": plen, "byteLength": nlen, "target": 34962},
+                          {"buffer": 0, "byteOffset": plen + nlen, "byteLength": ilen, "target": 34963}
+                      ],
+                      "accessors": [
+                          {"bufferView": 0, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-hx,-hy,-hz], "max": [hx,hy,hz]},
+                          {"bufferView": 1, "componentType": 5126, "count": 24, "type": "VEC3"},
+                          {"bufferView": 2, "componentType": 5123, "count": 36, "type": "SCALAR"}
+                      ]
+                  }
+                  jb = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+                  while len(jb) % 4 != 0:
+                      jb += b" "
+                  tlen = 12 + 8 + len(jb) + 8 + len(bdata)
+                  with open(out_path, "wb") as out:
+                      out.write(struct.pack("<III", 0x46546C67, 2, tlen))
+                      out.write(struct.pack("<II", len(jb), 0x4E4F534A) + jb)
+                      out.write(struct.pack("<II", len(bdata), 0x004E4942) + bdata)
+
+              def make_pbr_texture(out_path, pattern, base_rgb):
+                  w, h = 128, 128
+                  rows = bytearray()
+                  for y in range(h):
+                      rows.append(0)
+                      for x in range(w):
+                          r, g, b = base_rgb
+                          n = ((x * 73856093) ^ (y * 19349663)) & 31
+                          delta = n - 16
+                          if pattern == "brick":
+                              row_band = (y // 16) % 2
+                              if y % 16 < 2 or ((x + row_band * 16) % 32) < 2:
+                                  r, g, b = 158, 152, 144
+                              else:
+                                  r, g, b = r + delta // 2, g + delta // 3, b + delta // 3
+                          elif pattern == "wood":
+                              grain = int(12 * math.sin(x * 0.35 + math.sin(y * 0.1) * 2.0))
+                              r, g, b = r + grain + delta // 3, g + grain // 2, b + grain // 3
+                          elif pattern == "tile":
+                              if x % 32 < 2 or y % 32 < 2:
+                                  r, g, b = 58, 56, 54
+                              else:
+                                  r, g, b = r + delta // 2, g + delta // 2, b + delta // 2
+                          elif pattern == "normal":
+                              nx = 128 + int(18 * math.sin(x * 0.25))
+                              ny = 128 + int(18 * math.cos(y * 0.25))
+                              r, g, b = nx, ny, 248
+                          else:
+                              r, g, b = r + delta, g + delta, b + delta
+                          rows.extend([max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))])
+                  def png_chunk(tag, data):
+                      return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+                  ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+                  png_bytes = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", zlib.compress(bytes(rows))) + png_chunk(b"IEND", b"")
+                  tmp_png = out_path + ".tmp.png"
+                  with open(tmp_png, "wb") as f:
+                      f.write(png_bytes)
+                  if out_path.lower().endswith((".jpg", ".jpeg")) and shutil.which("ffmpeg"):
+                      subprocess.run(["ffmpeg", "-y", "-i", tmp_png, out_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                      os.remove(tmp_png)
+                  else:
+                      os.replace(tmp_png, out_path)
+
+              def make_sfx_audio(out_path, kind):
+                  sr = 22050
+                  dur = 0.6 if kind in ("footstep", "button_click", "pickup", "unlock") else 1.8
+                  total = int(sr * dur)
+                  samples = bytearray()
+                  for i in range(total):
+                      t = i / float(sr)
+                      env = math.exp(-t * 8.0) if kind in ("footstep", "button_click", "unlock") else math.sin(math.pi * min(1.0, t / dur))
+                      if kind == "footstep":
+                          val = math.sin(2 * math.pi * (95 * math.exp(-t * 14) + 38) * t) * math.exp(-t * 18) * 0.8
+                      elif kind == "door_creak":
+                          val = math.sin(2 * math.pi * (180 + 95 * math.sin(t * 9.0)) * t) * 0.45 * env
+                      elif kind == "pickup":
+                          freq = 587.33 if t < 0.14 else 880.0
+                          val = math.sin(2 * math.pi * freq * t) * math.exp(-t * 5.0) * 0.65
+                      elif kind == "unlock":
+                          val = math.sin(2 * math.pi * 1240 * t) * math.exp(-t * 24) * 0.6
+                      elif kind == "heartbeat":
+                          b1 = math.exp(-((t % 0.9) - 0.1)**2 / 0.002)
+                          b2 = 0.7 * math.exp(-((t % 0.9) - 0.28)**2 / 0.002)
+                          val = math.sin(2 * math.pi * 55 * t) * (b1 + b2) * 0.85
+                      elif kind == "jumpscare":
+                          val = (math.sin(2 * math.pi * 410 * t) + math.sin(2 * math.pi * 437 * t) + math.sin(2 * math.pi * 185 * t)) * 0.3 * math.exp(-t * 1.4)
+                      elif kind == "ambient_drone":
+                          val = (math.sin(2 * math.pi * 55 * t) + 0.5 * math.sin(2 * math.pi * 82.5 * t)) * 0.35 * env
+                      else:
+                          val = math.sin(2 * math.pi * 520 * t) * math.exp(-t * 18) * 0.55
+                      s16 = max(-32767, min(32767, int(val * 32767)))
+                      samples.extend(struct.pack("<h", s16))
+                  tmp_wav = out_path + ".tmp.wav"
+                  with wave.open(tmp_wav, "wb") as wf:
+                      wf.setnchannels(1)
+                      wf.setsampwidth(2)
+                      wf.setframerate(sr)
+                      wf.writeframes(bytes(samples))
+                  if out_path.lower().endswith(".ogg") and shutil.which("ffmpeg"):
+                      subprocess.run(["ffmpeg", "-y", "-i", tmp_wav, "-c:a", "libvorbis", "-qscale:a", "4", out_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                      os.remove(tmp_wav)
+                  else:
+                      os.replace(tmp_wav, out_path)
+
+              def is_valid_payload(rel_lower, data):
+                  if len(data) < 32:
+                      return False
+                  if rel_lower.endswith(".glb"):
+                      return data[:4] == b"glTF"
+                  if rel_lower.endswith(".png"):
+                      return data[:4] == b"\x89PNG"
+                  if rel_lower.endswith((".jpg", ".jpeg")):
+                      return data[:2] == b"\xff\xd8"
+                  if rel_lower.endswith(".ogg"):
+                      return data[:4] == b"OggS"
+                  if rel_lower.endswith(".wav"):
+                      return data[:4] == b"RIFF"
+                  return True
+
+              try:
+                  raw = json.load(open(mpath, "r", encoding="utf-8"))
+              except Exception as exc:
+                  print(f"Non-fatal: invalid assets_manifest.json ({exc}); skipping.")
+                  raw = {}
+              entries = []
+              if isinstance(raw, dict):
+                  if isinstance(raw.get("assets"), dict):
+                      raw = raw["assets"]
+                  elif isinstance(raw.get("files"), list):
+                      for item in raw["files"]:
+                          if isinstance(item, dict):
+                              p = str(item.get("path") or item.get("target") or "").strip()
+                              u = str(item.get("url") or item.get("id") or item.get("shortcut") or "").strip()
+                              if p and u:
+                                  entries.append((p, u))
+                  if not entries:
+                      for k, v in raw.items():
+                          if isinstance(v, str) and v.strip():
+                              entries.append((str(k), v.strip()))
+                          elif isinstance(v, dict):
+                              src = str(v.get("url") or v.get("id") or v.get("shortcut") or "").strip()
+                              if src:
+                                  entries.append((str(k), src))
+              elif isinstance(raw, list):
+                  for item in raw:
+                      if isinstance(item, dict):
+                          p = str(item.get("path") or item.get("target") or "").strip()
+                          u = str(item.get("url") or item.get("id") or item.get("shortcut") or "").strip()
+                          if p and u:
+                              entries.append((p, u))
+
+              if any(not u.startswith("https://") for _, u in entries) and not shutil.which("ffmpeg"):
+                  subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg", shell=True, check=False)
+
+              for res_path, src_ref in entries:
+                  rel = res_path.replace("res://", "").replace("\\", "/").lstrip("/")
+                  if ".." in rel.split("/") or not rel:
+                      continue
+                  out_path = os.path.join(pdir, rel)
+                  if os.path.exists(out_path) and os.path.getsize(out_path) > 128:
+                      continue
+                  os.makedirs(os.path.dirname(out_path), exist_ok=True)
+                  slug = src_ref.strip().lower().replace("-", "_").replace(" ", "_")
+                  cat_entry = CC0_SHORTCUT_CATALOG.get(slug)
+                  url_to_try = src_ref if src_ref.startswith("https://") else (cat_entry[1] if cat_entry and cat_entry[0] == "glb" and str(cat_entry[1]).startswith("https://") else "")
+                  fetched = False
+                  if url_to_try:
+                      try:
+                          req = urllib.request.Request(url_to_try, headers={"User-Agent": "UnboundForge-CI/1.0"})
+                          with urllib.request.urlopen(req, timeout=30) as resp:
+                              data = resp.read()
+                          if is_valid_payload(rel.lower(), data):
+                              with open(out_path, "wb") as out:
+                                  out.write(data)
+                              fetched = True
+                              print(f"Downloaded CC0 asset {rel} ({len(data)} bytes)")
+                      except Exception as exc:
+                          print(f"CC0 download fallback triggered for {rel} ({url_to_try}): {exc}")
+                  if not fetched and cat_entry:
+                      kind = cat_entry[0]
+                      if kind == "glb":
+                          cached_path = cat_entry[1]
+                          if cached_path and not str(cached_path).startswith("https://") and os.path.exists(cached_path):
+                              shutil.copy2(cached_path, out_path)
+                          else:
+                              make_box_glb(out_path, *cat_entry[2], cat_entry[3])
+                          print(f"Provisioned CC0 catalog model {rel} (shortcut={slug})")
+                      elif kind == "tex":
+                          make_pbr_texture(out_path, cat_entry[1], cat_entry[2])
+                          print(f"Provisioned CC0 PBR texture {rel} (shortcut={slug})")
+                      elif kind == "sfx":
+                          make_sfx_audio(out_path, cat_entry[1])
+                          print(f"Provisioned CC0 SFX audio {rel} (shortcut={slug})")
+          PYEOF
+
+      - name: Synthesize Missing Voice Audio via Edge-TTS & FFmpeg
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, re, shutil, subprocess, sys
           pdir = os.environ.get("PROJECT_DIR", ".")
           candidate_manifests = [
+              os.path.join(pdir, "tts_manifest.json"),
               os.path.join(pdir, "audio", "tts_manifest.json"),
               os.path.join(pdir, "audio", "voice_manifest.json")
           ]
           existing_manifests = [p for p in candidate_manifests if os.path.exists(p) and os.path.getsize(p) > 0]
           if not existing_manifests:
-              print("No audio/tts_manifest.json or voice_manifest.json found; skipping optional Edge-TTS synthesis.")
+              print("No tts_manifest.json, audio/tts_manifest.json, or voice_manifest.json found; skipping optional Edge-TTS synthesis.")
               sys.exit(0)
+
+          def normalize_audio_rel(raw_ref, idx):
+              rel = str(raw_ref or "").strip().replace("res://", "").replace("\\", "/").lstrip("/")
+              if ".." in rel.split("/") or not rel:
+                  rel = f"audio/line_{idx + 1}.ogg"
+              elif "/" not in rel:
+                  rel = f"audio/{rel}"
+              if not rel.lower().endswith((".mp3", ".wav", ".ogg")):
+                  rel += ".mp3"
+              return rel
 
           items = []
           for mpath in existing_manifests:
@@ -231,9 +536,11 @@ jobs:
               if isinstance(raw, list):
                   for idx, entry in enumerate(raw):
                       if isinstance(entry, dict):
-                          items.append(entry)
+                          d = dict(entry)
+                          d["_rel"] = normalize_audio_rel(d.get("path") or d.get("file") or f"line_{idx + 1}.mp3", idx)
+                          items.append(d)
                       elif isinstance(entry, str) and entry.strip():
-                          items.append({"file": f"line_{idx + 1}.mp3", "text": entry.strip()})
+                          items.append({"_rel": f"audio/line_{idx + 1}.mp3", "text": entry.strip()})
               elif isinstance(raw, dict):
                   nested = None
                   for key in ("entries", "voices", "files", "lines", "dialogue"):
@@ -243,50 +550,108 @@ jobs:
                   if isinstance(nested, list):
                       for idx, entry in enumerate(nested):
                           if isinstance(entry, dict):
-                              items.append(entry)
+                              d = dict(entry)
+                              d["_rel"] = normalize_audio_rel(d.get("path") or d.get("file") or f"line_{idx + 1}.mp3", idx)
+                              items.append(d)
                           elif isinstance(entry, str) and entry.strip():
-                              items.append({"file": f"line_{idx + 1}.mp3", "text": entry.strip()})
+                              items.append({"_rel": f"audio/line_{idx + 1}.mp3", "text": entry.strip()})
                   else:
-                      for k, v in raw.items():
+                      for idx, (k, v) in enumerate(raw.items()):
                           if isinstance(v, dict):
                               d = dict(v)
-                              d.setdefault("file", str(k))
+                              d["_rel"] = normalize_audio_rel(d.get("file") or d.get("path") or k, idx)
                               items.append(d)
                           elif isinstance(v, str) and v.strip():
-                              items.append({"file": str(k), "text": v.strip()})
+                              items.append({"_rel": normalize_audio_rel(k, idx), "text": v.strip()})
 
+          def pick_edge_voice(role_str, lang_str, txt):
+              r = str(role_str or "").lower()
+              l = str(lang_str or "").lower()
+              if "-" in str(role_str or "") and "neural" in r:
+                  return str(role_str).strip()
+              is_hi = l.startswith("hi") or bool(re.search(r"[\u0900-\u097F]", txt))
+              is_fem = any(w in r for w in ("female", "horror", "granny", "girl", "woman", "lady", "witch"))
+              is_narrator = "narrator" in r
+              if is_hi:
+                  return "hi-IN-SwaraNeural" if is_fem else "hi-IN-MadhurNeural"
+              if "horror" in r or "granny" in r:
+                  return "en-US-JennyNeural"
+              if is_fem:
+                  return "en-US-AriaNeural"
+              if is_narrator:
+                  return "en-US-ChristopherNeural"
+              return "en-US-GuyNeural"
+
+          def convert_audio_via_ffmpeg(src_file, dst_file, apply_horror_fx=False):
+              ext = os.path.splitext(dst_file)[1].lower()
+              cmd = ["ffmpeg", "-y", "-i", src_file]
+              if apply_horror_fx:
+                  cmd.extend(["-af", "asetrate=24000*0.80,aresample=24000,aecho=0.8:0.75:45|90:0.45|0.3,lowpass=f=3200"])
+              if ext == ".ogg":
+                  cmd.extend(["-c:a", "libvorbis", "-qscale:a", "4"])
+              elif ext == ".wav":
+                  cmd.extend(["-c:a", "pcm_s16le", "-ar", "24000"])
+              else:
+                  cmd.extend(["-c:a", "libmp3lame", "-q:a", "4"])
+              cmd.append(dst_file)
+              subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=45)
+
+          need_ffmpeg = not shutil.which("ffmpeg")
           pending = []
-          for idx, obj in enumerate(items):
+          for obj in items:
               if not isinstance(obj, dict):
                   continue
-              fname = str(obj.get("file") or f"line_{idx + 1}.mp3").strip()
-              if not fname.lower().endswith((".mp3", ".wav", ".ogg")):
-                  fname += ".mp3"
-              out_path = os.path.join(pdir, "audio", fname)
+              rel = obj.get("_rel", "")
+              out_path = os.path.join(pdir, rel)
               text = str(obj.get("text") or obj.get("line") or "").strip()
-              voice = str(obj.get("voice") or "hi-IN-MadhurNeural").strip()
-              if "-" not in voice:
-                  voice = "en-IN-PrabhatNeural"
-              if text and not os.path.exists(out_path):
-                  pending.append((voice, text, out_path))
+              role = str(obj.get("voice") or "").strip()
+              lang = str(obj.get("lang") or "").strip()
+              is_horror = ("horror" in role.lower()) or ("granny" in role.lower())
+              if os.path.exists(out_path) and os.path.getsize(out_path) > 128:
+                  with open(out_path, "rb") as af:
+                      hdr = af.read(4)
+                  ext = os.path.splitext(out_path)[1].lower()
+                  if (ext == ".ogg" and hdr != b"OggS") or (ext == ".wav" and hdr != b"RIFF"):
+                      if need_ffmpeg:
+                          subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg", shell=True, check=False)
+                          need_ffmpeg = False
+                      tmp_conv = out_path + ".src.tmp"
+                      os.replace(out_path, tmp_conv)
+                      convert_audio_via_ffmpeg(tmp_conv, out_path, apply_horror_fx=False)
+                      if os.path.exists(tmp_conv):
+                          os.remove(tmp_conv)
+                  continue
+              if text:
+                  pending.append((pick_edge_voice(role, lang, text), text, out_path, is_horror))
 
           if not pending:
-              print("Zero missing audio lines; skipping Edge-TTS.")
+              print("All tts_manifest.json audio files verified/pre-generated locally; skipping Edge-TTS.")
               sys.exit(0)
 
+          if need_ffmpeg:
+              subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg", shell=True, check=False)
           try:
               subprocess.run(["pip3", "install", "--quiet", "edge-tts"], check=False)
           except Exception as exc:
               print(f"Non-fatal pip edge-tts warning: {exc}")
 
-          for voice, text, out_path in pending:
+          for idx, (voice, text, out_path, is_horror) in enumerate(pending):
               try:
                   os.makedirs(os.path.dirname(out_path), exist_ok=True)
+                  raw_mp3 = f"/tmp/edge_raw_{idx}.mp3"
                   subprocess.run(
-                      ["edge-tts", "--voice", voice, "--text", text, "--write-media", out_path],
+                      ["edge-tts", "--voice", voice, "--text", text, "--write-media", raw_mp3],
                       check=False,
                       timeout=45
                   )
+                  if os.path.exists(raw_mp3) and os.path.getsize(raw_mp3) > 128:
+                      if out_path.lower().endswith(".mp3") and not is_horror:
+                          shutil.move(raw_mp3, out_path)
+                      else:
+                          convert_audio_via_ffmpeg(raw_mp3, out_path, apply_horror_fx=is_horror)
+                          if os.path.exists(raw_mp3):
+                              os.remove(raw_mp3)
+                      print(f"Synthesized fallback dialogue: {out_path} (voice={voice}, horror={is_horror})")
               except Exception as exc:
                   print(f"Non-fatal voice synthesis error for {out_path}: {exc}")
           PYEOF
@@ -337,7 +702,7 @@ jobs:
           dedicated_server=false
           custom_features=""
           export_filter="all_resources"
-          include_filter="audio/*, assets/*, *.json, *.mp3, *.wav, *.glb"
+          include_filter="audio/*, assets/*, *.json, *.mp3, *.wav, *.ogg, *.glb, *.png, *.jpg"
           exclude_filter=""
           export_path=""
           encryption_include_filters=""
@@ -374,17 +739,26 @@ jobs:
                   txt += f'keystore/debug="{ks_abs}"\nkeystore/debug_user="unbound_factory"\nkeystore/debug_password="unboundfactory2026"\n'
               open(preset_path, "w", encoding="utf-8").write(txt)
           PYEOF
-          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
+          set -o pipefail
+          for PASS in 1 2; do
+            echo "Running Godot headless --import pass $PASS..."
+            /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit 2>&1 | tee /tmp/godot_import_test.log
+            IMPORT_RC=${PIPESTATUS[0]}
+            if [ "$IMPORT_RC" -ne 0 ] || grep -Eiq "(Error parsing project\.godot|Parse Error:|Failed loading resource|\.ctex|CompressedTexture2D|Import failed)" /tmp/godot_import_test.log; then
+              echo "##[error]Godot Import Pass $PASS Failed (exit=$IMPORT_RC):"
+              grep -Ei -C 2 "(Error parsing project\.godot|Parse Error:|Failed loading resource|\.ctex|CompressedTexture2D|Import failed|ERROR:)" /tmp/godot_import_test.log | head -n 90 || tail -n 60 /tmp/godot_import_test.log
+              exit 1
+            fi
+          done
 
-      - name: Godot 4 Headless Runtime Boot Smoke-Test (10 Frames)
+      - name: Godot 4 Headless Runtime Boot Smoke-Test (Strict Gate)
         run: |
-          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
           set -o pipefail
           /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --quit-after 10 2>&1 | tee /tmp/godot_boot_test.log
           BOOT_RC=${PIPESTATUS[0]}
-          if [ "$BOOT_RC" -ne 0 ] || grep -Eiq "(SCRIPT ERROR:|Parse Error:|Cannot open file|Invalid get index|Invalid call|Null instance|Segmentation fault)" /tmp/godot_boot_test.log; then
+          if [ "$BOOT_RC" -ne 0 ] || grep -Eiq "(Error parsing project\.godot|SCRIPT ERROR:|Parse Error:|Cannot open file|Failed loading resource|No loader found for resource|Resource not found|\.ctex|CompressedTexture2D|Invalid get index|Invalid call|Null instance|Segmentation fault|USER ERROR:)" /tmp/godot_boot_test.log; then
             echo "##[error]Godot Headless Boot Smoke-Test Failed (exit=$BOOT_RC):"
-            grep -Ei -C 3 "(SCRIPT ERROR:|Parse Error:|Cannot open file|Invalid get index|Invalid call|Null instance|Segmentation fault|ERROR:)" /tmp/godot_boot_test.log | head -n 90 || tail -n 60 /tmp/godot_boot_test.log
+            grep -Ei -C 3 "(Error parsing project\.godot|SCRIPT ERROR:|Parse Error:|Cannot open file|Failed loading resource|No loader found|Resource not found|\.ctex|CompressedTexture2D|Invalid get index|Invalid call|Null instance|Segmentation fault|USER ERROR:|ERROR:)" /tmp/godot_boot_test.log | head -n 90 || tail -n 60 /tmp/godot_boot_test.log
             exit 1
           fi
 
@@ -416,7 +790,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb mesa-utils libvulkan1
           mkdir -p out_video
-          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit || true
+          /tmp/godot_bin/godot --headless --path "$PROJECT_DIR" --import --quit
           xvfb-run -a /tmp/godot_bin/godot --rendering-driver opengl3 --path "$PROJECT_DIR" \
             --write-movie "$PWD/out_video/render.avi" --fixed-fps 30 --quit-after "$DURATION_FRAMES"
           rm -f /tmp/concat.txt /tmp/dialogue.m4a /tmp/aud_*.wav
