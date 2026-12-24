@@ -14,13 +14,15 @@ SoundManager="*res://scripts/sound_manager.gd"
 
 [display]
 window/vsync/vsync_mode=1
+
 window/size/viewport_width=1280
 window/size/viewport_height=720
-window/size/mode=3
+window/handheld/orientation=1
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
 [rendering]
+
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
@@ -34,7 +36,7 @@ move_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68)
 interact={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":69)]}
 crouch={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":67)]}
 flashlight={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":70)]}
-pause={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":_ESCAPE)]}
+pause={"deadzone":0.2,"events":[Object(InputEventKey,Object(InputEventKey,"keycode":4194305))]}
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true
