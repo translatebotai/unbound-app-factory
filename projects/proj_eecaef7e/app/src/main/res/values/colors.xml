@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primary Brand Colors -->
+    <color name="purple_200">#FFBB86FC</color>
+    <color name="purple_500">#FF6200EE</color>
+    <color name="purple_700">#FF3700B3</color>
+    <color name="teal_200">#FF03DAC5</color>
+    <color name="teal_700">#FF018786</color>
+
+    <!-- Media Player Dark Theme Palette -->
+    <color name="player_background">#121212</color>
+    <color name="player_surface">#1E1E1E</color>
+    <color name="player_primary">#BB86FC</color>
+    <color name="player_secondary">#03DAC5</color>
+    <color name="player_accent">#CF6679</color>
+    
+    <!-- Text and Icons -->
+    <color name="text_high_emphasis">#FFFFFF</color>
+    <color name="text_medium_emphasis">#B3B3B3</color>
+    <color name="text_low_emphasis">#808080</color>
+    
+    <!-- Control Overlays -->
+    <color name="control_overlay_dark">#B3000000</color>
+    <color name="control_overlay_light">#40FFFFFF</color>
+    
+    <!-- System Colors -->
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">KotlinMediaPlayer</string>
+    <string name="playback_error">Unable to play video. Please check the file path.</string>
+    <string name="loading_video">Loading video...</string>
+    <string name="no_video_selected">No video selected. Please pick a file to start playing.</string>
+    <string name="select_video">Select Video</string>
+    <string name="playback_controls">Playback Controls</string>
+    <string name="pause">Pause</string>
+    <string name="play">Play</string>
+    <string name="stop">Stop</string>
+    <string name="rewind">Rewind</string>
+    <string name="forward">Forward</string>
+    <string name="current_position">Current Position: %s</string>
+    <string name="total_duration">Duration: %s</string>
+    <string name="volume_level">Volume: %d%%</string>
+</resources>
