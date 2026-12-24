@@ -24,8 +24,6 @@ func _build_body() -> void:
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.035,0.012,0.018)
     mat.roughness = 0.95
-    mat.uv1_triplanar = true
-    mat.uv1_world_triplanar = true
     robe.material_override = mat
     robe.position.y = 1.0
     add_child(robe)

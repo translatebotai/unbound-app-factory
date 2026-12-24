@@ -36,42 +36,28 @@ func _material(color: Color, rough: float, metallic: float = 0.0) -> StandardMat
     m.albedo_color = color
     m.roughness = rough
     m.metallic = metallic
-    m.uv1_triplanar = true
-    m.uv1_world_triplanar = true
-    var albedo_noise := NoiseTexture2D.new()
-    var albedo_source := FastNoiseLite.new()
-    albedo_source.noise_type = FastNoiseLite.TYPE_SIMPLEX
-    albedo_source.frequency = 0.055
-    albedo_noise.noise = albedo_source
-    albedo_noise.width = 256
-    albedo_noise.height = 256
-    m.albedo_texture = albedo_noise
-    var normal_noise := NoiseTexture2D.new()
-    var normal_source := FastNoiseLite.new()
-    normal_source.noise_type = FastNoiseLite.TYPE_SIMPLEX
-    normal_source.frequency = 0.12
-    normal_noise.noise = normal_source
-    normal_noise.as_normal_map = true
-    normal_noise.bump_strength = 0.12
-    normal_noise.width = 256
-    normal_noise.height = 256
-    m.normal_enabled = true
-    m.normal_texture = normal_noise
     return m
 
 func _environment() -> void:
     var world := WorldEnvironment.new()
     var env := Environment.new()
-    env.background_mode = Environment.BG_SKY
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.045, 0.055, 0.075, 1.0)
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.13,0.12,0.12)
-    env.ambient_light_energy = 0.22
+    env.ambient_light_color = Color(0.32, 0.36, 0.44)
+    env.ambient_light_energy = 0.6
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     env.fog_enabled = true
     env.fog_light_color = Color(0.09,0.075,0.07)
     env.fog_density = 0.018
     world.environment = env
     add_child(world)
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+    sun.light_color = Color(0.55, 0.61, 0.75)
+    sun.light_energy = 0.42
+    sun.shadow_enabled = false
+    add_child(sun)
 
 func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, collision := true) -> MeshInstance3D:
     var mesh := MeshInstance3D.new()

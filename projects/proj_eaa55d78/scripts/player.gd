@@ -32,6 +32,8 @@ func _ready() -> void:
     camera = Camera3D.new()
     camera.position = Vector3(0, 1.52, 0)
     camera.current = true
+    camera.near = 0.05
+    camera.far = 150.0
     add_child(camera)
     flashlight = SpotLight3D.new()
     flashlight.light_color = Color(0.83, 0.88, 1.0)
