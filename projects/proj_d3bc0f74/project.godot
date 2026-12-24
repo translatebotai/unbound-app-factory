@@ -1,0 +1,29 @@
+config_version=5
+
+[application]
+run/max_fps=60
+config/name="Haveli Escape V2"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.3","GL Compatibility")
+
+[display]
+window/vsync/vsync_mode=1
+window/size/viewport_width=1600
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+
+[debug]
+gdscript/warnings/treat_warnings_as_errors=false
+
+[autoload]
+UnboundSfx="*res://scripts/unbound_sfx.gd"

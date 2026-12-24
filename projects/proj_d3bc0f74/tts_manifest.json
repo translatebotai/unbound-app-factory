@@ -1,0 +1,7 @@
+{
+"res://audio/voice/seen.ogg":{"text":"Main tumhe dekh rahi hoon...","voice":"female_horror","lang":"hi-IN"},
+"res://audio/voice/search.ogg":{"text":"Kahan chhupe ho... bahar aao, khel shuru karte hain...","voice":"female_horror","lang":"hi-IN"},
+"res://audio/voice/chase.ogg":{"text":"Aaj tum is haveli se zinda nahi jaoge!","voice":"female_horror","lang":"hi-IN"},
+"res://audio/voice/wake.ogg":{"text":"Mujhe yahan se jaldi bahar nikalna hoga...","voice":"male_hero","lang":"hi-IN"},
+"res://audio/voice/quiet.ogg":{"text":"Aawaz mat kar, woh aas-paas hi hai...","voice":"male_hero","lang":"hi-IN"}
+}

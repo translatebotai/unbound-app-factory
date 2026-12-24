@@ -1,0 +1,15 @@
+{
+"res://assets/textures/wood.png":"wood_albedo",
+"res://assets/textures/brick.png":"brick_albedo",
+"res://assets/textures/stone.png":"stone_albedo",
+"res://assets/textures/plaster.png":"wall_plaster_albedo",
+"res://assets/textures/metal.png":"metal_albedo",
+"res://assets/textures/tile.png":"floor_tile_albedo",
+"res://audio/sfx/step.ogg":"footstep_sfx",
+"res://audio/sfx/door.ogg":"door_creak_sfx",
+"res://audio/sfx/pickup.ogg":"pickup_sfx",
+"res://audio/sfx/unlock.ogg":"unlock_sfx",
+"res://audio/sfx/heart.ogg":"heartbeat_sfx",
+"res://audio/sfx/scare.ogg":"jumpscare_sfx",
+"res://audio/sfx/drone.ogg":"ambient_drone_sfx"
+}
