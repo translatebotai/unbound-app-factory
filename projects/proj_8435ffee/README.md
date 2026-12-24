@@ -15,3 +15,8 @@ Install Godot's Android export templates and configure the Android SDK/JDK in Ed
 
 ## Notes
 The environment, furniture, props, enemy, materials and audio are generated or assembled locally at runtime. No third-party assets or network access are required. This is a procedural, mobile-oriented game build, not a claim of certification on every device. Run the headless smoke test and Android export on the target CI image before release.
+
+
+## CI smoke-test fix (2026-12-24)
+- Removed the malformed, empty `default_bus_layout.tres` reference. Godot now uses its built-in default audio bus layout.
+- Changed the environment background to a Compatibility-safe solid dark color; fog and the atmospheric lighting remain enabled.

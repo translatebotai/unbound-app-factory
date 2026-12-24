@@ -17,6 +17,7 @@ static func stone() -> StandardMaterial3D:
 	tex.noise = noise
 	tex.width = 128
 	tex.height = 128
+	tex.seamless = true
 	m.albedo_texture = tex
 	m.normal_enabled = true
 	m.normal_scale = 0.35
@@ -31,5 +32,6 @@ static func wood() -> StandardMaterial3D:
 	tex.noise = noise
 	tex.width = 128
 	tex.height = 128
+	tex.seamless = true
 	m.albedo_texture = tex
 	return m

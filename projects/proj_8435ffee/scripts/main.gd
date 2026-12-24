@@ -45,15 +45,8 @@ func _setup_input() -> void:
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.025, 0.018, 0.018)
-	sky_mat.sky_horizon_color = Color(0.09, 0.055, 0.04)
-	sky_mat.ground_bottom_color = Color(0.008, 0.006, 0.006)
-	sky_mat.ground_horizon_color = Color(0.04, 0.027, 0.02)
-	sky.sky_material = sky_mat
-	env.sky = sky
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.012, 0.009, 0.008)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.16, 0.13, 0.11)
 	env.ambient_light_energy = 0.35

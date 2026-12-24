@@ -25,4 +25,3 @@ environment/defaults/default_clear_color=Color(0.012, 0.009, 0.008, 1)
 3d/default_gravity=9.8
 
 [audio]
-default_bus_layout="res://default_bus_layout.tres"
