@@ -1,5 +1,7 @@
 {
-  "project_dir": "projects\/proj_eecaef7e",
-  "app_name": "KotlinMediaPlayer",
-  "workflow": "unbound-android.yml"
+  "project_dir": "projects\/proj_eaa55d78",
+  "build_mode": "game",
+  "app_name": "Haveli Escape V2",
+  "duration_frames": "360",
+  "workflow": "unbound-godot.yml"
 }

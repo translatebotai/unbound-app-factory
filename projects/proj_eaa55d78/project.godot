@@ -1,0 +1,43 @@
+config_version=5
+
+[application]
+run/max_fps=60
+config/name="Haveli Escape V2"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/description="A procedural first-person haunted haveli escape game."
+config/icon="res://icon.svg"
+
+[autoload]
+UnboundSfx="*res://scripts/unbound_sfx.gd"
+SoundManager="*res://scripts/sound_manager.gd"
+
+[display]
+window/vsync/vsync_mode=1
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.012, 0.009, 0.008, 1)
+
+[input]
+move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87)]}
+move_back={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":83)]}
+move_left={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":65)]}
+move_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68)]}
+interact={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":69)]}
+crouch={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":67)]}
+flashlight={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":70)]}
+pause={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":_ESCAPE)]}
+
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+
+[debug]
+gdscript/warnings/treat_warnings_as_errors=false
