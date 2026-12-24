@@ -84,7 +84,7 @@ jobs:
       - name: Build Native Kotlin Release APK
         run: |
           cd "$PROJECT_DIR"
-          if [ -f ./gradlew ]; then
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
             ./gradlew assembleRelease --no-daemon --stacktrace
           else
