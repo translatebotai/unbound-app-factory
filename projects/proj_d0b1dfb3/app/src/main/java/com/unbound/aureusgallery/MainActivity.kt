@@ -320,12 +320,15 @@ private fun vibrate(context: android.content.Context) {
     } catch (_: Exception) { }
 }
 
+
 private fun clickSound() {
     try {
         val tone = ToneGenerator(AudioManager.STREAM_SYSTEM, 75)
-        tone.startTone(ToneGenerator.TONE_PROP_CLICK, 45)
+        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 45)
         tone.release()
-    } catch (_: Exception) { }
+    } catch (_: Exception) {
+        // Ignore audio errors without interrupting gallery operations.
+    }
 }
 
 private fun formatTime(ms: Long): String {
