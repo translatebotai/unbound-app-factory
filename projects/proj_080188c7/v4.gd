@@ -125,18 +125,19 @@ func _items():
 
 # asli recording ho to wahi bajegi
 func real(id, fallback):
-	var path = "res://audio/sfx/%s.ogg" % id
-	return load(path) if ResourceLoader.exists(path) else fallback
-
-func creak_sound():
-	var st = [0.0]
-	var f = func(x):
-		st[0] += (28.0 + 45.0 * sin(PI * x / 2.2) + 14.0 * randf()) / 11025.0
-		var k = fmod(st[0], 1.0)
-		var groan = exp(-k * 5.0) * (sin(TAU * k * 8.0) + 0.6 * sin(TAU * k * 19.0))
-		return groan * 0.55 * sin(PI * x / 2.2) + sin(TAU * 55 * x) * exp(-abs(x - 2.05) * 18.0) * 0.8
-	return synth(2.2, f)
+	for ext in ["mp3", "ogg"]:
+		var path = "res://audio/sfx/%s.%s" % [id, ext]
+		if ResourceLoader.exists(path):
+			var s = load(path)
+			if id in ["drone", "wind", "car", "chase", "heart"]:
+				s.loop = true
+			return s
+	return fallback
 
 func _audio():
 	super._audio()
 	sfx.creak.stream = real("door", creak_sound())
+	for k in ["drone", "drawer", "sting", "chase", "heart", "shot", "scream", "clatter", "woodstep", "stonestep"]:
+		sfx[k].stream = real(k, sfx[k].stream)
+	g.sound.stream = real("daadistep", g.sound.stream)
+	sfx.drone.play()
