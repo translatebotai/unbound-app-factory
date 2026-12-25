@@ -428,7 +428,62 @@ jobs:
                       make_box_glb(out_path, 0.9, 0.95, 0.9, [0.62, 0.54, 0.44, 1.0])
 
               def make_pbr_texture(out_path, pattern, base_rgb):
-                  w, h = 128, 128
+                  w, h = 256, 256
+                  try:
+                      from PIL import Image, ImageDraw
+                      img = Image.new("RGB", (w, h), base_rgb)
+                      px = img.load()
+                      pat = (pattern or "stone").lower()
+                      for y in range(h):
+                          for x in range(w):
+                              r, g, b = base_rgb
+                              n = ((x * 73856093) ^ (y * 19349663)) & 31
+                              delta = n - 16
+                              if pat == "brick":
+                                  row_band = (y // 24) % 2
+                                  if y % 24 < 3 or ((x + row_band * 24) % 48) < 3:
+                                      r, g, b = 172, 166, 158
+                                  else:
+                                      r, g, b = r + delta // 2, g + delta // 3, b + delta // 3
+                              elif pat == "wood":
+                                  grain = int(16 * math.sin(x * 0.25 + math.sin(y * 0.08) * 2.4))
+                                  seam = -22 if (x % 64) < 2 else 0
+                                  r, g, b = r + grain + seam + delta // 3, g + (grain + seam) // 2, b + (grain + seam) // 3
+                              elif pat == "tile":
+                                  if x % 48 < 3 or y % 48 < 3:
+                                      r, g, b = 62, 60, 58
+                                  else:
+                                      r, g, b = r + delta // 2, g + delta // 2, b + delta // 2
+                              elif pat == "normal":
+                                  nx = 128 + int(22 * math.sin(x * 0.2))
+                                  ny = 128 + int(22 * math.cos(y * 0.2))
+                                  r, g, b = nx, ny, 248
+                              elif pat == "plaster":
+                                  stucco = int(10 * math.sin(x * 0.19) * math.cos(y * 0.17))
+                                  r, g, b = r + stucco + delta // 2, g + stucco + delta // 2, b + stucco + delta // 2
+                              elif pat == "grass":
+                                  blade = ((x * 29 + y * 53) % 19) - 9
+                                  r, g, b = r + delta // 3, g + blade + delta // 2, b + delta // 3
+                              elif pat == "metal":
+                                  streak = ((y * 197) % 17) - 8
+                                  r, g, b = r + streak, g + streak, b + streak
+                              else:
+                                  r, g, b = r + delta, g + delta, b + delta
+                              px[x, y] = (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)))
+                      if pat in ("brick", "tile", "wood"):
+                          draw = ImageDraw.Draw(img)
+                          if pat == "tile":
+                              for gline in range(0, w, 48):
+                                  draw.line([(gline, 0), (gline, h - 1)], fill=(60, 58, 56), width=2)
+                                  draw.line([(0, gline), (w - 1, gline)], fill=(60, 58, 56), width=2)
+                      if out_path.lower().endswith((".jpg", ".jpeg")):
+                          img.convert("RGB").save(out_path, format="JPEG", quality=92)
+                      else:
+                          img.save(out_path, format="PNG")
+                      return
+                  except Exception as pil_exc:
+                      print(f"Pillow fallback note for {out_path}: {pil_exc}")
+
                   rows = bytearray()
                   for y in range(h):
                       rows.append(0)
@@ -437,16 +492,16 @@ jobs:
                           n = ((x * 73856093) ^ (y * 19349663)) & 31
                           delta = n - 16
                           if pattern == "brick":
-                              row_band = (y // 16) % 2
-                              if y % 16 < 2 or ((x + row_band * 16) % 32) < 2:
+                              row_band = (y // 24) % 2
+                              if y % 24 < 3 or ((x + row_band * 24) % 48) < 3:
                                   r, g, b = 158, 152, 144
                               else:
                                   r, g, b = r + delta // 2, g + delta // 3, b + delta // 3
                           elif pattern == "wood":
-                              grain = int(12 * math.sin(x * 0.35 + math.sin(y * 0.1) * 2.0))
+                              grain = int(12 * math.sin(x * 0.25 + math.sin(y * 0.1) * 2.0))
                               r, g, b = r + grain + delta // 3, g + grain // 2, b + grain // 3
                           elif pattern == "tile":
-                              if x % 32 < 2 or y % 32 < 2:
+                              if x % 48 < 3 or y % 48 < 3:
                                   r, g, b = 58, 56, 54
                               else:
                                   r, g, b = r + delta // 2, g + delta // 2, b + delta // 2
@@ -738,6 +793,11 @@ jobs:
 
               if entries and not shutil.which("ffmpeg"):
                   subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg", shell=True, check=False)
+              if any(p.lower().endswith((".png", ".jpg", ".jpeg")) for p, _, _, _ in entries):
+                  try:
+                      import PIL.Image  # noqa: F401
+                  except ImportError:
+                      subprocess.run("pip3 install --quiet pillow || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)", shell=True, check=False)
 
               for res_path, direct_url, shortcut_ref, search_q in entries:
                   rel = res_path.replace("res://", "").replace("\\", "/").lstrip("/")
@@ -803,9 +863,29 @@ jobs:
                           make_semantic_prop_glb(out_path, fallback_hint)
                           print(f"Provisioned procedural multi-mesh GLB fallback for {rel} ({fallback_hint})")
                       elif rl.endswith((".png", ".jpg", ".jpeg")):
-                          pat = "normal" if "norm" in rl else ("brick" if "brick" in fallback_hint.lower() else ("wood" if "wood" in fallback_hint.lower() else ("tile" if "tile" in fallback_hint.lower() else "stone")))
-                          make_pbr_texture(out_path, pat, (124, 120, 114))
-                          print(f"Provisioned procedural PBR texture fallback for {rel}")
+                          fh = fallback_hint.lower() + " " + rl
+                          if "norm" in fh or "nrm" in fh:
+                              pat, rgb = "normal", (128, 128, 255)
+                          elif "brick" in fh:
+                              pat, rgb = "brick", (134, 60, 48)
+                          elif "wood" in fh or "plank" in fh:
+                              pat, rgb = "wood", (122, 78, 44)
+                          elif "tile" in fh or "floor" in fh:
+                              pat, rgb = "tile", (102, 98, 92)
+                          elif "plaster" in fh or "wall" in fh or "stucco" in fh:
+                              pat, rgb = "plaster", (178, 170, 154)
+                          elif "grass" in fh or "lawn" in fh:
+                              pat, rgb = "grass", (64, 118, 52)
+                          elif "metal" in fh or "steel" in fh or "iron" in fh:
+                              pat, rgb = "metal", (142, 148, 156)
+                          elif "dirt" in fh or "mud" in fh or "soil" in fh:
+                              pat, rgb = "stone", (96, 72, 50)
+                          elif "road" in fh or "asphalt" in fh:
+                              pat, rgb = "stone", (68, 70, 74)
+                          else:
+                              pat, rgb = "stone", (124, 120, 114)
+                          make_pbr_texture(out_path, pat, rgb)
+                          print(f"Provisioned 256x256 Pillow PBR texture fallback for {rel} ({pat})")
                       elif rl.endswith((".ogg", ".wav")):
                           fq = fallback_hint.lower()
                           sk = "footstep" if "step" in fq or "walk" in fq else ("door_creak" if "door" in fq or "creak" in fq else ("heartbeat" if "heart" in fq else ("jumpscare" if "scare" in fq or "scream" in fq else ("ambient_drone" if "amb" in fq or "wind" in fq else ("engine_hum" if "eng" in fq or "car" in fq else ("explosion" if "boom" in fq or "explo" in fq else "button_click"))))))
