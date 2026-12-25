@@ -1,7 +1,5 @@
 {
-  "project_dir": "projects\/proj_d3bc0f74",
-  "build_mode": "game",
-  "app_name": "Haveli Escape V2",
-  "duration_frames": "360",
-  "workflow": "unbound-godot.yml"
+  "project_dir": "projects\/proj_15530e59",
+  "app_name": "UnboundGallery",
+  "workflow": "unbound-android.yml"
 }

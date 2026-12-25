@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="clean_white">#FFFFFF</color>
+    <color name="clean_bg">#F8F9FA</color>
+    <color name="clean_text">#111111</color>
+    <color name="clean_grey">#6B7280</color>
+    <color name="whatsapp_green">#25D366</color>
+    <color name="whatsapp_dark">#128C7E</color>
+    <color name="accent_black">#111111</color>
+</resources>

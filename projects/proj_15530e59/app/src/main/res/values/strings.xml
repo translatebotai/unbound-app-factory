@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Gallery</string>
+    <string name="photos">Photos</string>
+    <string name="videos">Videos</string>
+    <string name="albums">Albums</string>
+    <string name="permission_title">Photos dekhne ke liye permission chahiye</string>
+    <string name="permission_desc">Aapke phone ke photos aur folders dikhane ke liye gallery ko media access chahiye.</string>
+    <string name="allow_access">Allow Access</string>
+    <string name="videos_coming">Videos Coming in Next Update</string>
+    <string name="videos_coming_desc">Is update me sirf Photos available hain. Videos wala section agle update me full support ke saath aayega.</string>
+    <string name="no_photos">Koi photo nahi mili</string>
+    <string name="selected">selected</string>
+    <string name="delete">Delete</string>
+    <string name="share">Share</string>
+    <string name="select_all">Select All</string>
+    <string name="delete_confirm_title">Photos delete karein?</string>
+    <string name="delete_confirm_msg">Selected photos permanently delete ho jayengi. Ye action undo nahi hoga.</string>
+    <string name="cancel">Cancel</string>
+    <string name="search_hint">Search photos</string>
+</resources>
