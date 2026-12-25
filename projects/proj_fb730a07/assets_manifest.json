@@ -1,0 +1,23 @@
+{
+ "res://assets/models/granny.glb": "enemy_monster",
+ "res://assets/models/bed.glb": "bed",
+ "res://assets/models/door.glb": "wooden_door",
+ "res://assets/models/wardrobe.glb": "wardrobe",
+ "res://assets/models/chair.glb": "chair",
+ "res://assets/models/table.glb": "table",
+ "res://assets/models/lantern.glb": "lantern",
+ "res://assets/models/car.glb": "car",
+ "res://assets/models/key.glb": "key",
+ "res://assets/models/stall.glb": {
+  "search": "wooden stall table"
+ },
+ "res://assets/textures/wood.jpg": "wood_albedo",
+ "res://assets/textures/brick.jpg": "brick_albedo",
+ "res://assets/textures/floor_tile.jpg": "floor_tile_albedo",
+ "res://assets/textures/wall_plaster.jpg": "wall_plaster_albedo",
+ "res://audio/sfx/footstep.ogg": "footstep_sfx",
+ "res://audio/sfx/door_creak.ogg": "door_creak_sfx",
+ "res://audio/sfx/pickup.ogg": "pickup_sfx",
+ "res://audio/sfx/heartbeat.ogg": "heartbeat_sfx",
+ "res://audio/sfx/jumpscare.ogg": "jumpscare_sfx"
+}

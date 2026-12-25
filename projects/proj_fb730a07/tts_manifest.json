@@ -1,0 +1,12 @@
+{
+ "res://audio/voice/intro.ogg": {
+  "text": "Yeh haveli bahut sunsaan hai... mujhe andar jaakar chabi dhoondhni hogi.",
+  "voice": "male_hero",
+  "lang": "hi-IN"
+ },
+ "res://audio/voice/granny_spot.ogg": {
+  "text": "Main tumhe dekh rahi hoon... yahan se zinda nahi jaoge!",
+  "voice": "female_horror",
+  "lang": "hi-IN"
+ }
+}
