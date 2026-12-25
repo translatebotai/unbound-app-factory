@@ -2,5 +2,15 @@
  "res://audio/voice/iseeyou.ogg": {"text": "Main tumhe dekh rahi hoon...", "voice": "female_horror", "lang": "hi-IN"},
  "res://audio/voice/hiding.ogg": {"text": "Kahan chhupe ho... bahar aao!", "voice": "female_horror", "lang": "hi-IN"},
  "res://audio/voice/caught.ogg": {"text": "Aaj is haveli se bach kar nahi jaoge!", "voice": "female_horror", "lang": "hi-IN"},
- "res://audio/voice/start.ogg": {"text": "Mujhe bina aawaz kiye chabi dhoondhni hogi...", "voice": "male_hero", "lang": "hi-IN"}
+ "res://audio/voice/caught2.ogg": {"text": "Tu to gaya ab!", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/chase1.ogg": {"text": "Ab tum nahi bach paoge!", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/chase2.ogg": {"text": "Marne ke liye taiyar ho jao!", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/chase3.ogg": {"text": "Bhaag... kitna bhaagega!", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/idle1.ogg": {"text": "Main tumhe dhoondh loongi...", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/idle2.ogg": {"text": "Tum yahan se bach ke nahi ja paoge.", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/idle3.ogg": {"text": "Mere ghar mein kaun ghusa hai?", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/idle4.ogg": {"text": "Mujhe teri saans sunai de rahi hai...", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/cut1.ogg": {"text": "Gaadi kharab... shayad yahan madad mil jaye.", "voice": "male_hero", "lang": "hi-IN"},
+ "res://audio/voice/cut2.ogg": {"text": "Koi hai? Darwaza kholiye...", "voice": "male_hero", "lang": "hi-IN"},
+ "res://audio/voice/start.ogg": {"text": "Darwaza band ho gaya! Mujhe chabi dhoondhni hogi...", "voice": "male_hero", "lang": "hi-IN"}
 }
