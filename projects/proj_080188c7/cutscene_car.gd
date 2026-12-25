@@ -24,7 +24,8 @@ func merged_aabb(node, xf, found):
 
 func setup_car():
 	if not ResourceLoader.exists(CAR_PATH):
-		return  # model na mile to purani car
+		host.ui.info.text = "car.glb nahi mili. assets: " + str(DirAccess.get_files_at("res://assets"))
+		return
 	var model = load(CAR_PATH).instantiate()
 	var found = []
 	merged_aabb(model, model.transform, found)
