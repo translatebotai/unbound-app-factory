@@ -1,0 +1,6 @@
+{
+ "res://audio/voice/iseeyou.ogg": {"text": "Main tumhe dekh rahi hoon...", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/hiding.ogg": {"text": "Kahan chhupe ho... bahar aao!", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/caught.ogg": {"text": "Aaj is haveli se bach kar nahi jaoge!", "voice": "female_horror", "lang": "hi-IN"},
+ "res://audio/voice/start.ogg": {"text": "Mujhe bina aawaz kiye chabi dhoondhni hogi...", "voice": "male_hero", "lang": "hi-IN"}
+}
