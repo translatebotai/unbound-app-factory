@@ -43,12 +43,47 @@ func _ready() -> void:
 		add_child(p)
 		for ext in [".ogg", ".wav"]:
 			var path: String = "res://audio/" + n + ext
-			if ResourceLoader.exists(path):
+			if imported_ok(path):
 				p.stream = load(path)
 				break
 		sounds[n.get_file()] = p
 	play("intro")
 	say("Yeh haveli bahut sunsaan hai... mujhe andar jaakar chabi dhoondhni hogi.")
+
+# True only if Godot really imported this file
+func imported_ok(path: String) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	var cfg := ConfigFile.new()
+	if cfg.load(path + ".import") != OK or not cfg.has_section("remap"):
+		return false
+	if not cfg.get_value("remap", "valid", true):
+		return false
+	for k in cfg.get_section_keys("remap"):
+		if k.begins_with("path") and FileAccess.file_exists(str(cfg.get_value("remap", k))):
+			return true
+	return false
+
+func load_tex(path: String) -> Texture2D:
+	if imported_ok(path):
+		return load(path)
+	if not FileAccess.file_exists(path):
+		return null
+	var data := FileAccess.get_file_as_bytes(path)
+	if data.size() < 12:
+		return null
+	var img := Image.new()
+	var err: int = ERR_FILE_UNRECOGNIZED
+	if data[0] == 0xFF and data[1] == 0xD8:
+		err = img.load_jpg_from_buffer(data)
+	elif data[0] == 0x89 and data[1] == 0x50:
+		err = img.load_png_from_buffer(data)
+	elif data.slice(8, 12).get_string_from_ascii() == "WEBP":
+		err = img.load_webp_from_buffer(data)
+	if err != OK:
+		return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 func play(n: String) -> void:
 	if sounds.has(n) and sounds[n].stream:
@@ -57,11 +92,12 @@ func play(n: String) -> void:
 func mat(color: Color, tex := "") -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
-	var path := "res://assets/textures/" + tex + ".jpg"
-	if tex != "" and ResourceLoader.exists(path):
-		m.albedo_texture = load(path)
-		m.uv1_triplanar = true
-		m.uv1_scale = Vector3.ONE * 0.5
+	if tex != "":
+		var t := load_tex("res://assets/textures/" + tex + ".jpg")
+		if t:
+			m.albedo_texture = t
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3.ONE * 0.5
 	return m
 
 func mesh(parent: Node, shape: Mesh, pos: Vector3, m: Material) -> MeshInstance3D:
@@ -140,7 +176,7 @@ func prop(file: String, size: Vector3, pos: Vector3, kind := "furniture", solid 
 	(parent if parent else self).add_child(root)
 	var path := M + file + ".glb"
 	var model: Node3D = null
-	if ResourceLoader.exists(path):
+	if imported_ok(path):
 		var res = load(path)
 		if res is PackedScene:
 			model = res.instantiate() as Node3D
