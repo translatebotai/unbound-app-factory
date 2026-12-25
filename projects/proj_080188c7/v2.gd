@@ -9,7 +9,7 @@ var talk = 10.0
 
 func _ready():
 	super._ready()
-	cut = load("res://cutscene.gd").new()
+	cut = load("res://cutscene_car.gd").new()
 	cut.host = self
 	cut.position = Vector3(0, 0, 300)
 	add_child(cut)
