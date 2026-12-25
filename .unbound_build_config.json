@@ -1,7 +1,5 @@
 {
-  "project_dir": "projects\/proj_080188c7",
-  "build_mode": "game",
-  "app_name": "Shaitani Haveli 3D",
-  "duration_frames": "360",
-  "workflow": "unbound-godot.yml"
+  "project_dir": "projects\/proj_1a495798",
+  "app_name": "UnboundForge",
+  "workflow": "unbound-android.yml"
 }
