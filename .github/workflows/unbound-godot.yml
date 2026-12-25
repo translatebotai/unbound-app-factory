@@ -206,12 +206,18 @@ jobs:
           cp -n /tmp/cc0_assets/*.glb "$PROJECT_DIR/assets/cc0/" 2>/dev/null || true
 
       - name: Fetch Optional assets_manifest.json CC0 Models, PBR Textures & SFX
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 - << 'PYEOF'
-          import json, math, os, shutil, struct, subprocess, urllib.request, wave, zlib
+          import json, math, os, re, shutil, struct, subprocess, urllib.parse, urllib.request, wave, zlib
           pdir = os.environ.get("PROJECT_DIR", ".")
           mpath = os.path.join(pdir, "assets_manifest.json")
           cdir = "/tmp/cc0_assets"
+          icache = os.path.join(cdir, "index_cache")
+          os.makedirs(icache, exist_ok=True)
+          gh_token = os.environ.get("GITHUB_TOKEN", "").strip()
+
           if not os.path.exists(mpath) or os.path.getsize(mpath) == 0:
               print("No assets_manifest.json found; skipping optional CC0 asset fetch.")
           else:
@@ -275,45 +281,78 @@ jobs:
                   "explosion_sfx": ("sfx", "explosion"),
               }
 
-              def make_box_glb(out_path, sx, sy, sz, rgba):
-                  hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
-                  positions = [
-                      -hx,-hy, hz,  hx,-hy, hz,  hx, hy, hz, -hx, hy, hz,
-                       hx,-hy,-hz, -hx,-hy,-hz, -hx, hy,-hz,  hx, hy,-hz,
-                      -hx, hy, hz,  hx, hy, hz,  hx, hy,-hz, -hx, hy,-hz,
-                      -hx,-hy,-hz,  hx,-hy,-hz,  hx,-hy, hz, -hx,-hy, hz,
-                       hx,-hy, hz,  hx,-hy,-hz,  hx, hy,-hz,  hx, hy, hz,
-                      -hx,-hy,-hz, -hx,-hy, hz, -hx, hy, hz, -hx, hy,-hz
-                  ]
-                  normals = [
-                      0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
-                      0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0,
-                      1,0,0, 1,0,0, 1,0,0, 1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0
-                  ]
+              def make_composite_glb(out_path, parts):
+                  # parts: list of (sx, sy, sz, tx, ty, tz, rgba, metallic, roughness)
+                  positions = []
+                  normals = []
+                  uvs = []
                   indices = []
-                  for f in range(6):
-                      b = f * 4
-                      indices.extend([b, b+1, b+2, b, b+2, b+3])
-                  bdata = struct.pack("<" + "f"*len(positions), *positions) + struct.pack("<" + "f"*len(normals), *normals) + struct.pack("<" + "H"*len(indices), *indices)
+                  materials = []
+                  primitives = []
+                  min_v = [1e9, 1e9, 1e9]
+                  max_v = [-1e9, -1e9, -1e9]
+                  base_v = 0
+                  for idx_p, (sx, sy, sz, tx, ty, tz, rgba, met, rough) in enumerate(parts):
+                      hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+                      cy = ty + hy
+                      p_pts = [
+                          (-hx, -hy,  hz), ( hx, -hy,  hz), ( hx,  hy,  hz), (-hx,  hy,  hz),
+                          ( hx, -hy, -hz), (-hx, -hy, -hz), (-hx,  hy, -hz), ( hx,  hy, -hz),
+                          (-hx,  hy,  hz), ( hx,  hy,  hz), ( hx,  hy, -hz), (-hx,  hy, -hz),
+                          (-hx, -hy, -hz), ( hx, -hy, -hz), ( hx, -hy,  hz), (-hx, -hy,  hz),
+                          ( hx, -hy,  hz), ( hx, -hy, -hz), ( hx,  hy, -hz), ( hx,  hy,  hz),
+                          (-hx, -hy, -hz), (-hx, -hy,  hz), (-hx,  hy,  hz), (-hx,  hy, -hz),
+                      ]
+                      p_nrm = [
+                          0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+                          0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0,
+                          1,0,0, 1,0,0, 1,0,0, 1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0
+                      ]
+                      for vx, vy, vz in p_pts:
+                          px, py, pz = vx + tx, vy + cy, vz + tz
+                          positions.extend([px, py, pz])
+                          min_v[0] = min(min_v[0], px); max_v[0] = max(max_v[0], px)
+                          min_v[1] = min(min_v[1], py); max_v[1] = max(max_v[1], py)
+                          min_v[2] = min(min_v[2], pz); max_v[2] = max(max_v[2], pz)
+                      normals.extend(p_nrm)
+                      uvs.extend([0,0, 1,0, 1,1, 0,1] * 6)
+                      materials.append({"pbrMetallicRoughness": {"baseColorFactor": rgba, "metallicFactor": met, "roughnessFactor": rough}})
+                      start_i = len(indices)
+                      for f in range(6):
+                          b = base_v + f * 4
+                          indices.extend([b, b+1, b+2, b, b+2, b+3])
+                      primitives.append({"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3 + idx_p, "material": idx_p})
+                      base_v += 24
+                  pos_b = struct.pack("<" + "f"*len(positions), *positions)
+                  nrm_b = struct.pack("<" + "f"*len(normals), *normals)
+                  uv_b = struct.pack("<" + "f"*len(uvs), *uvs)
+                  idx_offset = len(pos_b) + len(nrm_b) + len(uv_b)
+                  idx_b = struct.pack("<" + "H"*len(indices), *indices)
+                  bdata = pos_b + nrm_b + uv_b + idx_b
                   while len(bdata) % 4 != 0:
                       bdata += b"\x00"
-                  plen, nlen, ilen = len(positions)*4, len(normals)*4, len(indices)*2
+                  vcount = len(positions) // 3
+                  bviews = [
+                      {"buffer": 0, "byteOffset": 0, "byteLength": len(pos_b), "target": 34962},
+                      {"buffer": 0, "byteOffset": len(pos_b), "byteLength": len(nrm_b), "target": 34962},
+                      {"buffer": 0, "byteOffset": len(pos_b) + len(nrm_b), "byteLength": len(uv_b), "target": 34962},
+                      {"buffer": 0, "byteOffset": idx_offset, "byteLength": len(idx_b), "target": 34963},
+                  ]
+                  accessors = [
+                      {"bufferView": 0, "componentType": 5126, "count": vcount, "type": "VEC3", "min": min_v, "max": max_v},
+                      {"bufferView": 1, "componentType": 5126, "count": vcount, "type": "VEC3"},
+                      {"bufferView": 2, "componentType": 5126, "count": vcount, "type": "VEC2"},
+                  ]
+                  for i in range(len(parts)):
+                      accessors.append({"bufferView": 3, "byteOffset": i * 36 * 2, "componentType": 5123, "count": 36, "type": "SCALAR"})
                   gltf = {
-                      "asset": {"version": "2.0", "generator": "UnboundForgeCC0"},
-                      "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "translation": [0.0, hy, 0.0]}],
-                      "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 2, "material": 0}]}],
-                      "materials": [{"pbrMetallicRoughness": {"baseColorFactor": rgba, "metallicFactor": 0.25, "roughnessFactor": 0.65}}],
+                      "asset": {"version": "2.0", "generator": "UnboundForgeCC0Hybrid"},
+                      "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+                      "meshes": [{"primitives": primitives}],
+                      "materials": materials,
                       "buffers": [{"byteLength": len(bdata)}],
-                      "bufferViews": [
-                          {"buffer": 0, "byteOffset": 0, "byteLength": plen, "target": 34962},
-                          {"buffer": 0, "byteOffset": plen, "byteLength": nlen, "target": 34962},
-                          {"buffer": 0, "byteOffset": plen + nlen, "byteLength": ilen, "target": 34963}
-                      ],
-                      "accessors": [
-                          {"bufferView": 0, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-hx,-hy,-hz], "max": [hx,hy,hz]},
-                          {"bufferView": 1, "componentType": 5126, "count": 24, "type": "VEC3"},
-                          {"bufferView": 2, "componentType": 5123, "count": 36, "type": "SCALAR"}
-                      ]
+                      "bufferViews": bviews,
+                      "accessors": accessors,
                   }
                   jb = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
                   while len(jb) % 4 != 0:
@@ -323,6 +362,70 @@ jobs:
                       out.write(struct.pack("<III", 0x46546C67, 2, tlen))
                       out.write(struct.pack("<II", len(jb), 0x4E4F534A) + jb)
                       out.write(struct.pack("<II", len(bdata), 0x004E4942) + bdata)
+
+              def make_box_glb(out_path, sx, sy, sz, rgba):
+                  make_composite_glb(out_path, [(sx, sy, sz, 0.0, 0.0, 0.0, rgba, 0.25, 0.65)])
+
+              def make_semantic_prop_glb(out_path, query_text):
+                  q = query_text.lower()
+                  if any(k in q for k in ("wash", "fridge", "appli", "oven", "laundry", "dryer")):
+                      make_composite_glb(out_path, [
+                          (0.65, 0.85, 0.62, 0.0, 0.0, 0.0, [0.88, 0.89, 0.91, 1.0], 0.2, 0.35),
+                          (0.42, 0.42, 0.06, 0.0, 0.22, 0.31, [0.15, 0.22, 0.30, 1.0], 0.6, 0.25),
+                          (0.58, 0.12, 0.05, 0.0, 0.72, 0.31, [0.22, 0.24, 0.28, 1.0], 0.4, 0.4),
+                      ])
+                  elif any(k in q for k in ("stall", "tapri", "tea", "chai", "kiosk", "shop", "cart", "counter", "booth")):
+                      make_composite_glb(out_path, [
+                          (1.8, 0.95, 0.9, 0.0, 0.0, 0.0, [0.42, 0.26, 0.14, 1.0], 0.05, 0.75),
+                          (0.08, 2.2, 0.08, -0.82, 0.0, -0.38, [0.32, 0.20, 0.11, 1.0], 0.1, 0.7),
+                          (0.08, 2.2, 0.08,  0.82, 0.0, -0.38, [0.32, 0.20, 0.11, 1.0], 0.1, 0.7),
+                          (0.08, 2.2, 0.08, -0.82, 0.0,  0.38, [0.32, 0.20, 0.11, 1.0], 0.1, 0.7),
+                          (0.08, 2.2, 0.08,  0.82, 0.0,  0.38, [0.32, 0.20, 0.11, 1.0], 0.1, 0.7),
+                          (2.1, 0.14, 1.25, 0.0, 2.15, 0.0, [0.78, 0.28, 0.16, 1.0], 0.0, 0.8),
+                      ])
+                  elif any(k in q for k in ("car", "truck", "van", "auto", "taxi", "bus", "vehicle")):
+                      make_composite_glb(out_path, [
+                          (1.85, 0.68, 4.1, 0.0, 0.28, 0.0, [0.22, 0.44, 0.68, 1.0], 0.6, 0.35),
+                          (1.55, 0.58, 2.0, 0.0, 0.96, -0.15, [0.18, 0.22, 0.28, 1.0], 0.4, 0.25),
+                          (0.28, 0.56, 0.56, -0.85, 0.0,  1.25, [0.10, 0.10, 0.11, 1.0], 0.1, 0.85),
+                          (0.28, 0.56, 0.56,  0.85, 0.0,  1.25, [0.10, 0.10, 0.11, 1.0], 0.1, 0.85),
+                          (0.28, 0.56, 0.56, -0.85, 0.0, -1.25, [0.10, 0.10, 0.11, 1.0], 0.1, 0.85),
+                          (0.28, 0.56, 0.56,  0.85, 0.0, -1.25, [0.10, 0.10, 0.11, 1.0], 0.1, 0.85),
+                      ])
+                  elif any(k in q for k in ("chair", "stool", "bench", "sofa")):
+                      make_composite_glb(out_path, [
+                          (0.54, 0.08, 0.52, 0.0, 0.42, 0.0, [0.46, 0.29, 0.17, 1.0], 0.05, 0.72),
+                          (0.54, 0.48, 0.07, 0.0, 0.50, -0.22, [0.44, 0.27, 0.15, 1.0], 0.05, 0.72),
+                          (0.06, 0.42, 0.06, -0.22, 0.0,  0.20, [0.34, 0.21, 0.11, 1.0], 0.1, 0.75),
+                          (0.06, 0.42, 0.06,  0.22, 0.0,  0.20, [0.34, 0.21, 0.11, 1.0], 0.1, 0.75),
+                          (0.06, 0.42, 0.06, -0.22, 0.0, -0.20, [0.34, 0.21, 0.11, 1.0], 0.1, 0.75),
+                          (0.06, 0.42, 0.06,  0.22, 0.0, -0.20, [0.34, 0.21, 0.11, 1.0], 0.1, 0.75),
+                      ])
+                  elif any(k in q for k in ("table", "desk", "bench_top")):
+                      make_composite_glb(out_path, [
+                          (1.45, 0.08, 0.85, 0.0, 0.72, 0.0, [0.44, 0.28, 0.15, 1.0], 0.05, 0.68),
+                          (0.07, 0.72, 0.07, -0.64, 0.0,  0.34, [0.34, 0.21, 0.11, 1.0], 0.1, 0.72),
+                          (0.07, 0.72, 0.07,  0.64, 0.0,  0.34, [0.34, 0.21, 0.11, 1.0], 0.1, 0.72),
+                          (0.07, 0.72, 0.07, -0.64, 0.0, -0.34, [0.34, 0.21, 0.11, 1.0], 0.1, 0.72),
+                          (0.07, 0.72, 0.07,  0.64, 0.0, -0.34, [0.34, 0.21, 0.11, 1.0], 0.1, 0.72),
+                      ])
+                  elif any(k in q for k in ("lamp", "light", "pole", "post")):
+                      make_composite_glb(out_path, [
+                          (0.14, 3.2, 0.14, 0.0, 0.0, 0.0, [0.18, 0.20, 0.22, 1.0], 0.75, 0.35),
+                          (0.45, 0.12, 0.22, 0.20, 3.12, 0.0, [0.95, 0.86, 0.55, 1.0], 0.2, 0.2),
+                      ])
+                  elif any(k in q for k in ("tree", "plant", "bush")):
+                      make_composite_glb(out_path, [
+                          (0.32, 1.75, 0.32, 0.0, 0.0, 0.0, [0.36, 0.23, 0.12, 1.0], 0.0, 0.9),
+                          (1.65, 1.45, 1.65, 0.0, 1.55, 0.0, [0.18, 0.48, 0.19, 1.0], 0.0, 0.82),
+                      ])
+                  elif any(k in q for k in ("door", "gate")):
+                      make_composite_glb(out_path, [
+                          (1.05, 2.20, 0.09, 0.0, 0.0, 0.0, [0.38, 0.24, 0.13, 1.0], 0.05, 0.72),
+                          (0.12, 0.08, 0.16, 0.38, 1.02, 0.0, [0.85, 0.70, 0.24, 1.0], 0.85, 0.25),
+                      ])
+                  else:
+                      make_box_glb(out_path, 0.9, 0.95, 0.9, [0.62, 0.54, 0.44, 1.0])
 
               def make_pbr_texture(out_path, pattern, base_rgb):
                   w, h = 128, 128
@@ -421,7 +524,184 @@ jobs:
                       return data[:4] == b"OggS"
                   if rel_lower.endswith(".wav"):
                       return data[:4] == b"RIFF"
+                  if rel_lower.endswith(".gltf"):
+                      return data.lstrip()[:1] == b"{"
                   return True
+
+              def http_get_json(url, cache_name=None, use_gh=False):
+                  cpath = os.path.join(icache, cache_name) if cache_name else None
+                  if cpath and os.path.exists(cpath) and os.path.getsize(cpath) > 4:
+                      try:
+                          return json.load(open(cpath, "r", encoding="utf-8"))
+                      except Exception:
+                          pass
+                  headers = {"User-Agent": "UnboundForge-CI/2.0"}
+                  if use_gh and gh_token:
+                      headers["Authorization"] = f"Bearer {gh_token}"
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      raw_bytes = resp.read()
+                  parsed = json.loads(raw_bytes.decode("utf-8", errors="ignore"))
+                  if cpath:
+                      with open(cpath, "wb") as f:
+                          f.write(raw_bytes)
+                  return parsed
+
+              SYNONYMS = {
+                  "washer": {"washing", "machine", "laundry", "appliance"},
+                  "washing": {"washer", "laundry", "appliance", "box"},
+                  "stall": {"cart", "stand", "kiosk", "table", "wooden", "booth"},
+                  "chai": {"tea", "stall", "table", "cup", "kettle", "cart"},
+                  "tapri": {"stall", "tea", "kiosk", "stand", "table", "shed"},
+                  "car": {"truck", "vehicle", "sedan", "auto", "milk"},
+                  "old": {"vintage", "antique", "retro", "worn", "rusty"},
+                  "door": {"gate", "wooden", "wood"},
+                  "lamp": {"lantern", "light", "torch", "street"},
+                  "road": {"asphalt", "street", "pavement", "stone"},
+                  "wall": {"brick", "plaster", "concrete", "stone"},
+                  "house": {"building", "cottage", "hut", "room"},
+              }
+
+              def expand_tokens(text):
+                  base = [t for t in re.split(r"[^a-z0-9]+", text.lower()) if len(t) >= 2]
+                  expanded = set(base)
+                  for t in base:
+                      expanded.update(SYNONYMS.get(t, ()))
+                  return base, expanded
+
+              def search_dynamic_cc0_asset(query, rel_lower):
+                  base_toks, all_toks = expand_tokens(query)
+                  if not base_toks:
+                      return None
+
+                  # A) Dynamic PBR Texture lookup via Poly Haven Public CC0 API
+                  if rel_lower.endswith((".png", ".jpg", ".jpeg")):
+                      try:
+                          ph_tex = http_get_json("https://api.polyhaven.com/assets?t=textures", "polyhaven_textures.json")
+                          best_id, best_score = None, 0
+                          if isinstance(ph_tex, dict):
+                              for aid, meta in ph_tex.items():
+                                  hay = " ".join([aid, str(meta.get("name", "")), " ".join(meta.get("categories", [])), " ".join(meta.get("tags", []))])
+                                  htoks = set(re.split(r"[^a-z0-9]+", hay.lower()))
+                                  sc = len(set(base_toks) & htoks) * 4 + len(all_toks & htoks)
+                                  if sc > best_score:
+                                      best_id, best_score = aid, sc
+                          if best_id and best_score >= 2:
+                              files_json = http_get_json(f"https://api.polyhaven.com/files/{best_id}", f"ph_files_{best_id}.json")
+                              map_key = "nor_gl" if ("normal" in rel_lower or "nrm" in rel_lower) else ("Rough" if "rough" in rel_lower else "Diffuse")
+                              map_obj = files_json.get(map_key) or files_json.get("Diffuse") or {}
+                              res_obj = map_obj.get("1k") or {}
+                              fmt_key = "png" if rel_lower.endswith(".png") and "png" in res_obj else ("jpg" if "jpg" in res_obj else next(iter(res_obj.keys()), ""))
+                              dl_url = (res_obj.get(fmt_key) or {}).get("url", "") if isinstance(res_obj, dict) else ""
+                              if dl_url.startswith("https://"):
+                                  req = urllib.request.Request(dl_url, headers={"User-Agent": "UnboundForge-CI/2.0"})
+                                  with urllib.request.urlopen(req, timeout=25) as r:
+                                      data = r.read()
+                                  if is_valid_payload(rel_lower, data):
+                                      print(f"Dynamic PolyHaven CC0 texture match: {best_id} ({map_key}) -> {rel_lower}")
+                                      return data
+                      except Exception as exc:
+                          print(f"PolyHaven texture lookup fallback ({query}): {exc}")
+                      return None
+
+                  # B) Dynamic 3D GLB lookup across Khronos glTF-Sample-Assets, Curated CC0 GitHub Repos & GitHub Search
+                  if rel_lower.endswith((".glb", ".gltf")):
+                      candidates = []
+                      # 1. Khronos glTF-Sample-Assets model-index.json
+                      try:
+                          kidx = http_get_json("https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/model-index.json", "khronos_model_index.json")
+                          if isinstance(kidx, list):
+                              for m in kidx:
+                                  name = str(m.get("name") or "")
+                                  label = str(m.get("label") or name)
+                                  tags = " ".join(str(x) for x in (m.get("tags") or []))
+                                  htoks = set(re.split(r"[^a-z0-9]+", f"{name} {label} {tags}".lower()))
+                                  sc = len(set(base_toks) & htoks) * 5 + len(all_toks & htoks)
+                                  variants = m.get("variants") or {}
+                                  glb_rel = variants.get("glTF-Binary")
+                                  if sc >= 3 and glb_rel:
+                                      u = f"https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/{name}/glTF-Binary/{glb_rel}"
+                                      candidates.append((sc, u, name))
+                      except Exception as exc:
+                          print(f"Khronos index lookup note: {exc}")
+
+                      # 2. Cached public CC0 GitHub 3D repo trees + dynamic GitHub repo search
+                      gh_repos = [
+                          ("BabylonJS", "Assets", "master"),
+                          ("mrdoob", "three.js", "dev"),
+                      ]
+                      try:
+                          search_q = urllib.parse.quote("+".join(base_toks[:3]) + "+glb")
+                          sr_url = f"https://api.github.com/search/repositories?q={search_q}&sort=stars&per_page=3"
+                          sr = http_get_json(sr_url, cache_name=None, use_gh=True)
+                          for item in (sr.get("items") or [])[:3]:
+                              full = str(item.get("full_name") or "")
+                              dbr = str(item.get("default_branch") or "main")
+                              if "/" in full:
+                                  o, rname = full.split("/", 1)
+                                  if (o, rname, dbr) not in gh_repos:
+                                      gh_repos.append((o, rname, dbr))
+                      except Exception:
+                          pass
+
+                      for owner, rname, br in gh_repos[:5]:
+                          try:
+                              cname = f"tree_{owner}_{rname}_{br}.json".replace("/", "_")
+                              tjson = http_get_json(f"https://api.github.com/repos/{owner}/{rname}/git/trees/{br}?recursive=1", cname, use_gh=True)
+                              for node in (tjson.get("tree") or []):
+                                  p = str(node.get("path") or "")
+                                  sz = int(node.get("size") or 0)
+                                  if not p.lower().endswith(".glb") or sz > 12_000_000 or sz < 128:
+                                      continue
+                                  ptoks = set(re.split(r"[^a-z0-9]+", p.lower()))
+                                  sc = len(set(base_toks) & ptoks) * 5 + len(all_toks & ptoks)
+                                  if sc >= 5:
+                                      raw_u = f"https://raw.githubusercontent.com/{owner}/{rname}/{br}/{urllib.parse.quote(p)}"
+                                      candidates.append((sc, raw_u, p))
+                          except Exception:
+                              continue
+
+                      candidates.sort(key=lambda x: x[0], reverse=True)
+                      for sc, dl_url, title in candidates[:4]:
+                          try:
+                              req = urllib.request.Request(dl_url, headers={"User-Agent": "UnboundForge-CI/2.0"})
+                              with urllib.request.urlopen(req, timeout=25) as r:
+                                  data = r.read()
+                              if is_valid_payload(rel_lower, data):
+                                  print(f"Dynamic CC0 3D match (score={sc}) for '{query}': {title} -> {rel_lower}")
+                                  return data
+                          except Exception:
+                              continue
+                  if rel_lower.endswith((".ogg", ".wav")):
+                      sfx_candidates = []
+                      for owner, rname, br in [("KenneyNL", "Audio", "master"), ("Calinou", "godot-free-assets", "master")]:
+                          try:
+                              cname = f"tree_{owner}_{rname}_{br}.json"
+                              tjson = http_get_json(f"https://api.github.com/repos/{owner}/{rname}/git/trees/{br}?recursive=1", cname, use_gh=True)
+                              ext_want = ".ogg" if rel_lower.endswith(".ogg") else ".wav"
+                              for node in (tjson.get("tree") or []):
+                                  p = str(node.get("path") or "")
+                                  sz = int(node.get("size") or 0)
+                                  if not p.lower().endswith(ext_want) or sz > 4_000_000 or sz < 128:
+                                      continue
+                                  ptoks = set(re.split(r"[^a-z0-9]+", p.lower()))
+                                  sc = len(set(base_toks) & ptoks) * 5 + len(all_toks & ptoks)
+                                  if sc >= 4:
+                                      sfx_candidates.append((sc, f"https://raw.githubusercontent.com/{owner}/{rname}/{br}/{urllib.parse.quote(p)}", p))
+                          except Exception:
+                              continue
+                      sfx_candidates.sort(key=lambda x: x[0], reverse=True)
+                      for sc, dl_url, title in sfx_candidates[:3]:
+                          try:
+                              req = urllib.request.Request(dl_url, headers={"User-Agent": "UnboundForge-CI/2.0"})
+                              with urllib.request.urlopen(req, timeout=20) as r:
+                                  data = r.read()
+                              if is_valid_payload(rel_lower, data):
+                                  print(f"Dynamic CC0 SFX match (score={sc}) for '{query}': {title} -> {rel_lower}")
+                                  return data
+                          except Exception:
+                              continue
+                  return None
 
               try:
                   raw = json.load(open(mpath, "r", encoding="utf-8"))
@@ -429,50 +709,54 @@ jobs:
                   print(f"Non-fatal: invalid assets_manifest.json ({exc}); skipping.")
                   raw = {}
               entries = []
+              def push_entry(path_str, url_str, ref_str, search_str):
+                  p = str(path_str or "").strip()
+                  if p:
+                      entries.append((p, str(url_str or "").strip(), str(ref_str or "").strip(), str(search_str or "").strip()))
+
               if isinstance(raw, dict):
                   if isinstance(raw.get("assets"), dict):
                       raw = raw["assets"]
                   elif isinstance(raw.get("files"), list):
                       for item in raw["files"]:
                           if isinstance(item, dict):
-                              p = str(item.get("path") or item.get("target") or "").strip()
-                              u = str(item.get("url") or item.get("id") or item.get("shortcut") or "").strip()
-                              if p and u:
-                                  entries.append((p, u))
+                              push_entry(item.get("path") or item.get("target"), item.get("url"), item.get("id") or item.get("shortcut"), item.get("search") or item.get("query"))
                   if not entries:
                       for k, v in raw.items():
                           if isinstance(v, str) and v.strip():
-                              entries.append((str(k), v.strip()))
+                              vs = v.strip()
+                              if vs.startswith("https://"):
+                                  push_entry(k, vs, "", "")
+                              else:
+                                  push_entry(k, "", vs, "")
                           elif isinstance(v, dict):
-                              src = str(v.get("url") or v.get("id") or v.get("shortcut") or "").strip()
-                              if src:
-                                  entries.append((str(k), src))
+                              push_entry(k, v.get("url"), v.get("id") or v.get("shortcut"), v.get("search") or v.get("query"))
               elif isinstance(raw, list):
                   for item in raw:
                       if isinstance(item, dict):
-                          p = str(item.get("path") or item.get("target") or "").strip()
-                          u = str(item.get("url") or item.get("id") or item.get("shortcut") or "").strip()
-                          if p and u:
-                              entries.append((p, u))
+                          push_entry(item.get("path") or item.get("target"), item.get("url"), item.get("id") or item.get("shortcut"), item.get("search") or item.get("query"))
 
-              if any(not u.startswith("https://") for _, u in entries) and not shutil.which("ffmpeg"):
+              if entries and not shutil.which("ffmpeg"):
                   subprocess.run("sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg", shell=True, check=False)
 
-              for res_path, src_ref in entries:
+              for res_path, direct_url, shortcut_ref, search_q in entries:
                   rel = res_path.replace("res://", "").replace("\\", "/").lstrip("/")
                   if ".." in rel.split("/") or not rel:
                       continue
                   out_path = os.path.join(pdir, rel)
-                  if os.path.exists(out_path) and os.path.getsize(out_path) > 128:
+                  # STRICT USER PRIORITY: NEVER overwrite user-supplied non-empty .glb/.gltf/.ogg/.png files!
+                  if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
+                      print(f"Preserved user-supplied asset (skipped fetch): {rel} ({os.path.getsize(out_path)} bytes)")
                       continue
                   os.makedirs(os.path.dirname(out_path), exist_ok=True)
-                  slug = src_ref.strip().lower().replace("-", "_").replace(" ", "_")
+                  slug_raw = shortcut_ref or search_q or os.path.splitext(os.path.basename(rel))[0]
+                  slug = slug_raw.strip().lower().replace("-", "_").replace(" ", "_")
                   cat_entry = CC0_SHORTCUT_CATALOG.get(slug)
-                  url_to_try = src_ref if src_ref.startswith("https://") else (cat_entry[1] if cat_entry and cat_entry[0] == "glb" and str(cat_entry[1]).startswith("https://") else "")
+                  url_to_try = direct_url if direct_url.startswith("https://") else (cat_entry[1] if cat_entry and cat_entry[0] == "glb" and str(cat_entry[1]).startswith("https://") else "")
                   fetched = False
                   if url_to_try:
                       try:
-                          req = urllib.request.Request(url_to_try, headers={"User-Agent": "UnboundForge-CI/1.0"})
+                          req = urllib.request.Request(url_to_try, headers={"User-Agent": "UnboundForge-CI/2.0"})
                           with urllib.request.urlopen(req, timeout=30) as resp:
                               data = resp.read()
                           if is_valid_payload(rel.lower(), data):
@@ -482,6 +766,16 @@ jobs:
                               print(f"Downloaded CC0 asset {rel} ({len(data)} bytes)")
                       except Exception as exc:
                           print(f"CC0 download fallback triggered for {rel} ({url_to_try}): {exc}")
+
+                  # Dynamic open repository search for missing items when no direct catalog hit downloaded
+                  query_text = search_q or (shortcut_ref if not cat_entry else "")
+                  if not fetched and query_text:
+                      dyn_bytes = search_dynamic_cc0_asset(query_text, rel.lower())
+                      if dyn_bytes:
+                          with open(out_path, "wb") as out:
+                              out.write(dyn_bytes)
+                          fetched = True
+
                   if not fetched and cat_entry:
                       kind = cat_entry[0]
                       if kind == "glb":
@@ -490,13 +784,33 @@ jobs:
                               shutil.copy2(cached_path, out_path)
                           else:
                               make_box_glb(out_path, *cat_entry[2], cat_entry[3])
+                          fetched = True
                           print(f"Provisioned CC0 catalog model {rel} (shortcut={slug})")
                       elif kind == "tex":
                           make_pbr_texture(out_path, cat_entry[1], cat_entry[2])
+                          fetched = True
                           print(f"Provisioned CC0 PBR texture {rel} (shortcut={slug})")
                       elif kind == "sfx":
                           make_sfx_audio(out_path, cat_entry[1])
+                          fetched = True
                           print(f"Provisioned CC0 SFX audio {rel} (shortcut={slug})")
+
+                  # Final non-crashing semantic procedural fallback for rare niche items
+                  if not fetched:
+                      rl = rel.lower()
+                      fallback_hint = query_text or os.path.splitext(os.path.basename(rel))[0]
+                      if rl.endswith(".glb"):
+                          make_semantic_prop_glb(out_path, fallback_hint)
+                          print(f"Provisioned procedural multi-mesh GLB fallback for {rel} ({fallback_hint})")
+                      elif rl.endswith((".png", ".jpg", ".jpeg")):
+                          pat = "normal" if "norm" in rl else ("brick" if "brick" in fallback_hint.lower() else ("wood" if "wood" in fallback_hint.lower() else ("tile" if "tile" in fallback_hint.lower() else "stone")))
+                          make_pbr_texture(out_path, pat, (124, 120, 114))
+                          print(f"Provisioned procedural PBR texture fallback for {rel}")
+                      elif rl.endswith((".ogg", ".wav")):
+                          fq = fallback_hint.lower()
+                          sk = "footstep" if "step" in fq or "walk" in fq else ("door_creak" if "door" in fq or "creak" in fq else ("heartbeat" if "heart" in fq else ("jumpscare" if "scare" in fq or "scream" in fq else ("ambient_drone" if "amb" in fq or "wind" in fq else ("engine_hum" if "eng" in fq or "car" in fq else ("explosion" if "boom" in fq or "explo" in fq else "button_click"))))))
+                          make_sfx_audio(out_path, sk)
+                          print(f"Provisioned procedural SFX fallback for {rel} ({sk})")
           PYEOF
 
       - name: Synthesize Missing Voice Audio via Edge-TTS & FFmpeg
