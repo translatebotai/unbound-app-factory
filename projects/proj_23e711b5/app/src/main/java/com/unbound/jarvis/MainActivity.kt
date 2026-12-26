@@ -122,19 +122,35 @@ private fun JarvisApp() {
             containerColor = Black,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
-                Row(
-                    modifier = Modifier.fillMaxWidth().background(Black).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Black)
+                        .heightIn(min = 58.dp)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("JARVIS", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Box {
+                    Text(
+                        "JARVIS",
+                        color = Gold,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    )
+                    Box(modifier = Modifier.align(Alignment.Center)) {
                         Text(
-                            text = selectedModel.ifBlank { "Select model" } + selectedProvider?.let { " · ${it.name}" }.orEmpty(),
-                            color = Color.White, modifier = Modifier.clickable { modelMenu = true }.padding(8.dp),
+                            text = selectedModel.ifBlank { "Select model" } +
+                                selectedProvider?.let { " · ${it.name}" }.orEmpty(),
+                            color = Color.White,
+                            modifier = Modifier
+                                .clickable { modelMenu = true }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             maxLines = 1
                         )
-                        DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
+                        DropdownMenu(
+                            expanded = modelMenu,
+                            onDismissRequest = { modelMenu = false }
+                        ) {
                             providers.filter { it.enabled }.forEach { p ->
                                 p.models.forEach { model ->
                                     DropdownMenuItem(
@@ -147,18 +163,42 @@ private fun JarvisApp() {
                                     )
                                 }
                             }
-                            if (providers.isEmpty()) DropdownMenuItem(text = { Text("Add a provider in Settings") }, onClick = { page = "settings"; modelMenu = false })
+                            if (providers.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Add a provider in Settings") },
+                                    onClick = {
+                                        page = "settings"
+                                        modelMenu = false
+                                    }
+                                )
+                            }
                         }
                     }
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menu", tint = Gold) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("New chat") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = {
-                                messages = emptyList(); menu = false; page = "chat"
-                            })
-                            DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = {
-                                page = "settings"; menu = false
-                            })
+                    Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Default.MoreVert, "Menu", tint = Gold)
+                        }
+                        DropdownMenu(
+                            expanded = menu,
+                            onDismissRequest = { menu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("New chat") },
+                                leadingIcon = { Icon(Icons.Default.Add, null) },
+                                onClick = {
+                                    messages = emptyList()
+                                    menu = false
+                                    page = "chat"
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                leadingIcon = { Icon(Icons.Default.Settings, null) },
+                                onClick = {
+                                    page = "settings"
+                                    menu = false
+                                }
+                            )
                         }
                     }
                 }
@@ -301,7 +341,13 @@ private fun JarvisApp() {
                     providers = providers,
                     onAdd = { editingProvider = null; showProviderDialog = true },
                     onEdit = { editingProvider = it; showProviderDialog = true },
-                    onDelete = { p -> providers = providers.filterNot { it.id == p.id }; scope.launch { store.save(providers) } },
+                    onDelete = { p ->
+                        providers = providers.filterNot { it.id == p.id }
+                        scope.launch {
+                            runCatching { store.save(providers) }
+                                .onFailure { toast = "Could not save provider settings: ${it.message}" }
+                        }
+                    },
                     onBack = { page = "chat" }
                 )
             }
@@ -310,7 +356,10 @@ private fun JarvisApp() {
         if (showProviderDialog) {
             ProviderDialog(editingProvider, onDismiss = { showProviderDialog = false }) { p ->
                 providers = if (providers.any { it.id == p.id }) providers.map { if (it.id == p.id) p else it } else providers + p
-                scope.launch { store.save(providers) }
+                scope.launch {
+                    runCatching { store.save(providers) }
+                        .onFailure { toast = "Could not save provider settings: ${it.message}" }
+                }
                 if (selectedProviderId.isBlank()) {
                     selectedProviderId = p.id
                     selectedModel = p.models.firstOrNull().orEmpty()
