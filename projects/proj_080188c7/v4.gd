@@ -1,5 +1,18 @@
 extends "res://v3.gd"
 
+# [shuru hone ka second, kitni second chalegi]
+# file lambi ho to ye kaat dega, chhoti ho to jitni hai utni chalegi
+const CUT = {
+	"creak": [0.0, 3.0],
+	"drawer": [0.0, 1.0],
+	"sting": [0.0, 2.0],
+	"scream": [0.0, 2.0],
+	"shot": [0.0, 1.0],
+	"clatter": [0.0, 1.5],
+	"woodstep": [0.0, 0.5],
+	"stonestep": [0.0, 0.5]
+}
+
 var door_n = 0
 
 func pattern(kind, a: Color, b: Color):
@@ -123,21 +136,73 @@ func _items():
 			c.position = Vector3(3.5, -3.55, -9)
 			c.get_meta("fuse").position = Vector3(3.5, -3.8, -9)
 
-# asli recording ho to wahi bajegi
+# asli recording ho to wahi bajegi (mp3 ya ogg dono)
 func real(id, fallback):
 	for ext in ["mp3", "ogg"]:
 		var path = "res://audio/sfx/%s.%s" % [id, ext]
 		if ResourceLoader.exists(path):
 			var s = load(path)
+			if s == null:
+				continue
 			if id in ["drone", "wind", "car", "chase", "heart"]:
 				s.loop = true
 			return s
 	return fallback
 
+func creak_sound():
+	var st = [0.0]
+	var f = func(x):
+		st[0] += (28.0 + 45.0 * sin(PI * x / 2.2) + 14.0 * randf()) / 11025.0
+		var k = fmod(st[0], 1.0)
+		var groan = exp(-k * 5.0) * (sin(TAU * k * 8.0) + 0.6 * sin(TAU * k * 19.0))
+		return groan * 0.55 * sin(PI * x / 2.2) + sin(TAU * 55 * x) * exp(-abs(x - 2.05) * 18.0) * 0.8
+	return synth(2.2, f)
+
 func _audio():
 	super._audio()
 	sfx.creak.stream = real("door", creak_sound())
-	for k in ["drone", "drawer", "sting", "chase", "heart", "shot", "scream", "clatter", "woodstep", "stonestep"]:
+	for k in ["drone", "drawer", "sting", "chase", "heart", "shot", "scream", "woodstep", "stonestep"]:
 		sfx[k].stream = real(k, sfx[k].stream)
+	# clatter ki do files: claypot aur metalfalling
+	sfx.clatter.stream = real("claypot", real("metalfalling", sfx.clatter.stream))
 	g.sound.stream = real("daadistep", g.sound.stream)
 	sfx.drone.play()
+
+func play(k):
+	if k == "step":
+		var pos = player.position
+		k = "stonestep" if pos.y < -3 or (pos.z > 4 and pos.x > -3) or (pos.x > 10 and pos.z > -4) else "woodstep"
+		sfx[k].pitch_scale = randf_range(0.88, 1.12)
+	if not sfx.has(k):
+		return
+	var from = CUT[k][0] if CUT.has(k) else 0.0
+	sfx[k].play(from)
+	if CUT.has(k):
+		_cut(sfx[k], CUT[k][1])
+
+# sound ko tay second ke baad rok deta hai
+func _cut(p, secs):
+	var tok = randi()
+	cut_tok[p] = tok
+	get_tree().create_timer(secs).timeout.connect(func():
+		if cut_tok.get(p) == tok and p.playing:
+			p.stop())
+
+var cut_tok = {}
+
+func _physics_process(delta):
+	super._physics_process(delta)
+	if over:
+		return
+	light_t -= delta
+	if light_t <= 0:
+		light_t = 0.3
+		var lights = get_children().filter(func(n): return n is OmniLight3D)
+		var at = cam.global_position
+		lights.sort_custom(func(a, b): return a.position.distance_squared_to(at) < b.position.distance_squared_to(at))
+		for i in lights.size():
+			lights[i].visible = i < 6
+	nudge -= delta
+	if nudge <= 0 and grace <= 0 and state == "patrol":
+		nudge = 30.0
+		go(player.position)
