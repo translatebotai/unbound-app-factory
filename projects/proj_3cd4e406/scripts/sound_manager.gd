@@ -5,6 +5,10 @@ var _horn_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 
+var _horn_held: bool = false
+var _horn_hold_time: float = 0.0
+var _horn_is_pressure: bool = false
+
 const AUDIO_FILES := {
 	"engine": "res://assets/audio/engine_loop.ogg",
 	"horn_pressure": "res://assets/audio/horn_pressure.mp3",
@@ -23,11 +27,11 @@ func _ready() -> void:
 	_load_all_streams()
 
 	_engine_player = AudioStreamPlayer.new()
-	_engine_player.volume_db = -8.0
+	_engine_player.volume_db = -9.0
 	add_child(_engine_player)
 
 	_horn_player = AudioStreamPlayer.new()
-	_horn_player.volume_db = -2.0
+	_horn_player.volume_db = -1.5
 	add_child(_horn_player)
 
 	for i in range(6):
@@ -38,17 +42,26 @@ func _ready() -> void:
 
 	start_engine()
 
+func _process(delta: float) -> void:
+	if _horn_held:
+		_horn_hold_time += delta
+		if not _horn_player.playing:
+			var key: String = "horn_pressure" if _horn_is_pressure else "horn_normal"
+			if _streams.has(key):
+				_horn_player.stream = _streams[key]
+				_horn_player.play()
+
 func _load_all_streams() -> void:
 	for key in AUDIO_FILES.keys():
-		var path: String = AUDIO_FILES[key]
+		var path: String = String(AUDIO_FILES[key])
 		if ResourceLoader.exists(path):
 			var stream: AudioStream = load(path)
 			if stream != null:
 				if key == "engine" and stream is AudioStreamOggVorbis:
-					stream.loop = true
+					(stream as AudioStreamOggVorbis).loop = true
 				_streams[key] = stream
 				continue
-		_streams[key] = _make_fallback_tone(key)
+		_streams[key] = _make_fallback_tone(String(key))
 
 func start_engine() -> void:
 	if _streams.has("engine"):
@@ -59,20 +72,24 @@ func start_engine() -> void:
 func update_engine_pitch(speed_kmh: float, throttle: float) -> void:
 	if not _engine_player.playing and _streams.has("engine"):
 		_engine_player.play()
-	var target_pitch: float = clampf(0.85 + (speed_kmh / 75.0) + (absf(throttle) * 0.18), 0.8, 1.95)
-	_engine_player.pitch_scale = lerpf(_engine_player.pitch_scale, target_pitch, 0.1)
+	var target_pitch: float = clampf(0.84 + (speed_kmh / 72.0) + (absf(throttle) * 0.22), 0.80, 2.05)
+	_engine_player.pitch_scale = lerpf(_engine_player.pitch_scale, target_pitch, 0.12)
 
 func play_horn(pressure: bool = false) -> void:
 	var key: String = "horn_pressure" if pressure else "horn_normal"
 	if not _streams.has(key):
 		return
-	if _horn_player.playing and _horn_player.stream == _streams[key]:
-		return
+	_horn_is_pressure = pressure
+	_horn_held = true
+	_horn_hold_time = 0.0
 	_horn_player.stream = _streams[key]
-	_horn_player.play()
+	_horn_player.play(0.0)
 
 func stop_horn() -> void:
-	if _horn_player.playing:
+	_horn_held = false
+	# Agar player ne sirf single tap kiya (< 1.1s), toh poora horn bajne do!
+	# Agar lambi der hold karke chhoda, toh turant band kar do.
+	if _horn_hold_time > 1.1 and _horn_player.playing:
 		_horn_player.stop()
 
 func play_sfx(key: String, volume_db: float = -4.0) -> void:
@@ -100,10 +117,10 @@ func _make_fallback_tone(key: String) -> AudioStreamWAV:
 			freq = 62.0
 			is_loop = true
 		"horn_pressure":
-			duration = 0.5
+			duration = 0.7
 			freq = 390.0
 		"horn_normal":
-			duration = 0.35
+			duration = 0.45
 			freq = 280.0
 		"air_brake", "door_open":
 			duration = 0.3
