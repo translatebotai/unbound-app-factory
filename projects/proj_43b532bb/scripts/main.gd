@@ -101,10 +101,10 @@ func _mat_box(pos: Vector3, size: Vector3, mat: Material, collide := true) -> Me
 	return mi
 
 func _build_room() -> void:
-	var floor_m := TexGen.mat("tiles", 6.0)
-	var wall_m := TexGen.mat("plaster", 3.0)
-	var wood_m := TexGen.mat("wood", 2.0)
-	var ceil_m := TexGen.mat("plaster", 4.0)
+	var floor_m: StandardMaterial3D = TexGen.mat("tiles", 6.0)
+	var wall_m: StandardMaterial3D = TexGen.mat("plaster", 3.0)
+	var wood_m: StandardMaterial3D = TexGen.mat("wood", 2.0)
+	var ceil_m: StandardMaterial3D = TexGen.mat("plaster", 4.0)
 
 	_mat_box(Vector3(0, -0.1, 0), Vector3(9, 0.2, 9), floor_m)
 	_mat_box(Vector3(0, 3.0, 0), Vector3(9, 0.2, 9), ceil_m, false)
@@ -119,8 +119,8 @@ func _build_room() -> void:
 			trim_size = Vector3(8.8, 0.18, 0.06)
 		_mat_box(p, trim_size, wood_m, false)
 
-	var sheet_m := TexGen.mat("sheet", 2.0)
-	var blank_m := TexGen.mat("blanket", 2.0)
+	var sheet_m: StandardMaterial3D = TexGen.mat("sheet", 2.0)
+	var blank_m: StandardMaterial3D = TexGen.mat("blanket", 2.0)
 	for p in [Vector3(-0.75, 0.55, -1.25), Vector3(0.75, 0.55, -1.25), Vector3(-0.75, 0.55, 1.25), Vector3(0.75, 0.55, 1.25)]:
 		var post := MeshInstance3D.new()
 		var pc := CylinderMesh.new()
@@ -322,11 +322,11 @@ func _synth_noise(dur: float, cutoff: float) -> AudioStreamWAV:
 	var b := PackedByteArray()
 	b.resize(n * 2)
 	var lp := 0.0
-	var k := clamp(cutoff / 11025.0, 0.02, 0.95)
+	var k: float = clamp(cutoff / 11025.0, 0.02, 0.95)
 	for i in n:
 		lp = lerp(lp, randf_range(-1.0, 1.0), k)
-		var env := pow(1.0 - float(i) / float(n), 2.2)
-		var v := int(clamp(lp * env * 26000.0, -32000.0, 32000.0))
+		var env: float = pow(1.0 - float(i) / float(n), 2.2)
+		var v: int = int(clamp(lp * env * 26000.0, -32000.0, 32000.0))
 		b.encode_s16(i * 2, v)
 	return _wav(b)
 
@@ -334,12 +334,12 @@ func _synth_moan(dur: float, base: float, peak: bool) -> AudioStreamWAV:
 	var n := int(dur * 22050.0)
 	var b := PackedByteArray()
 	b.resize(n * 2)
-	var bump := 140.0 if peak else 0.0
+	var bump: float = 140.0 if peak else 0.0
 	for i in n:
 		var t := float(i) / 22050.0
-		var env := sin(PI * min(t / 0.25, 1.0)) * pow(1.0 - float(i) / float(n), 1.4)
-		var f := base * (1.0 + 0.28 * sin(t * 9.0)) + bump
-		var s := sin(TAU * f * t) * 0.55 + sin(TAU * f * 2.0 * t) * 0.22 + sin(TAU * f * 3.0 * t) * 0.10
+		var env: float = sin(PI * min(t / 0.25, 1.0)) * pow(1.0 - float(i) / float(n), 1.4)
+		var f: float = base * (1.0 + 0.28 * sin(t * 9.0)) + bump
+		var s: float = sin(TAU * f * t) * 0.55 + sin(TAU * f * 2.0 * t) * 0.22 + sin(TAU * f * 3.0 * t) * 0.10
 		s += randf_range(-0.03, 0.03)
 		b.encode_s16(i * 2, int(clamp(s * env * 22000.0, -32000.0, 32000.0)))
 	return _wav(b)

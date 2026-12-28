@@ -3,7 +3,7 @@ extends RefCounted
 const S := 256
 
 static func _n(x: int, y: int, s: int) -> float:
-	var h := (x * 374761393 + y * 668265263 + s * 2147483647) & 0x7fffffff
+	var h: int = (x * 374761393 + y * 668265263 + s * 2147483647) & 0x7fffffff
 	h = (h ^ (h >> 13)) * 1274126177
 	h = h ^ (h >> 16)
 	return float(h & 0xffff) / 65535.0
@@ -23,14 +23,14 @@ static func tiles() -> Dictionary:
 	var r := Image.create(S, S, false, Image.FORMAT_RGB8)
 	for y in S:
 		for x in S:
-			var n := _f(float(x) / S, float(y) / S, 11)
+			var n: float = _f(float(x) / S, float(y) / S, 11)
 			if (x % 64) < 4 or (y % 64) < 4:
 				i.set_pixel(x, y, Color(0.18, 0.17, 0.16))
 				r.set_pixel(x, y, Color(0.96, 0, 0))
 			else:
-				var c := 0.30 + n * 0.14
+				var c: float = 0.30 + n * 0.14
 				var ch := 1.12
-				if ((x / 64) + (y / 64)) % 2 != 0:
+				if (int(x / 64.0) + int(y / 64.0)) % 2 != 0:
 					ch = 0.84
 				i.set_pixel(x, y, Color(c * ch * 1.1, c * ch * 0.88, c * ch * 0.62))
 				r.set_pixel(x, y, Color(0.12 + n * 0.1, 0, 0))
@@ -41,7 +41,7 @@ static func plaster() -> Dictionary:
 	var r := Image.create(S, S, false, Image.FORMAT_RGB8)
 	for y in S:
 		for x in S:
-			var c := 0.58 + _f(float(x) / S, float(y) / S, 21) * 0.18
+			var c: float = 0.58 + _f(float(x) / S, float(y) / S, 21) * 0.18
 			if _f(float(x) / S, float(y) / S, 26) < 0.11:
 				c *= 0.55
 			if _f(float(x) / S, float(y) / S, 62) < 0.18:
@@ -55,8 +55,8 @@ static func wood() -> Dictionary:
 	var r := Image.create(S, S, false, Image.FORMAT_RGB8)
 	for y in S:
 		for x in S:
-			var g := sin(float(x) * 0.19 + _f(float(x) / S, float(y) / S, 33) * 11.0) * 0.5 + 0.5
-			var c := 0.18 + g * 0.16
+			var g: float = sin(float(x) * 0.19 + _f(float(x) / S, float(y) / S, 33) * 11.0) * 0.5 + 0.5
+			var c: float = 0.18 + g * 0.16
 			i.set_pixel(x, y, Color(c * 1.3, c * 0.78, c * 0.44))
 			r.set_pixel(x, y, Color(0.5 + g * 0.25, 0, 0))
 	return {"a": ImageTexture.create_from_image(i), "r": ImageTexture.create_from_image(r)}
@@ -66,8 +66,8 @@ static func cloth(base: Color, s: int) -> Dictionary:
 	var r := Image.create(S, S, false, Image.FORMAT_RGB8)
 	for y in S:
 		for x in S:
-			var n := _f(float(x) / S, float(y) / S, s)
-			var w := 1.0 + sin(float(y) * 0.9) * 0.05
+			var n: float = _f(float(x) / S, float(y) / S, s)
+			var w: float = 1.0 + sin(float(y) * 0.9) * 0.05
 			i.set_pixel(x, y, Color(base.r * w, base.g * w, base.b * w).darkened(n * 0.18))
 			r.set_pixel(x, y, Color(0.95, 0, 0))
 	return {"a": ImageTexture.create_from_image(i), "r": ImageTexture.create_from_image(r)}

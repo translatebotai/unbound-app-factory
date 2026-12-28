@@ -4,7 +4,6 @@ config_version=5
 run/max_fps=60
 config/name="MajeLo"
 run/main_scene="res://scenes/main.tscn"
-config/icon="res://icon.svg"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [display]

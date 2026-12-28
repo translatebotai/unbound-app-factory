@@ -64,14 +64,14 @@ func _process(delta: float) -> void:
 		auto_t += delta * 2.4
 		thrust_target = sin(auto_t) * 0.5 + 0.5
 
-	var prev := thrust
+	var prev: float = thrust
 	thrust = lerp(thrust, thrust_target, clamp(delta * 15.0, 0.0, 1.0))
 	speed = lerp(speed, abs(thrust - prev) / max(delta, 0.0001), 0.4)
 
 	if cum_timer <= 0.0:
 		erection = clamp(erection + (speed * 0.30 - 0.24) * delta, 0.0, 1.0)
-		var gain := speed * 2.4 * (0.35 + erection) * delta
-		var loss := 1.4 * delta if speed < 0.4 else 0.0
+		var gain: float = speed * 2.4 * (0.35 + erection) * delta
+		var loss: float = 1.4 * delta if speed < 0.4 else 0.0
 		arousal = clamp(arousal + gain - loss, 0.0, 100.0)
 		if arousal >= 100.0 and not ready_to_cum:
 			ready_to_cum = true
@@ -89,7 +89,7 @@ func _vibrate(delta: float) -> void:
 	if vib_t > 0.0:
 		return
 	if speed > 0.35 and cum_timer <= 0.0:
-		var amp := clamp(speed * 0.28, 0.12, 0.95)
+		var amp: float = clamp(speed * 0.28, 0.12, 0.95)
 		Input.vibrate_handheld(int(26.0 + speed * 22.0), amp)
 		vib_t = 0.10
 		if game:
@@ -144,7 +144,7 @@ func _follow_cam(delta: float) -> void:
 	cam.look_at(look_target, Vector3.UP)
 
 func _pose() -> void:
-	var t := thrust
+	var t: float = thrust
 	match pos_id:
 		"missionary":
 			_missionary(t)
@@ -249,8 +249,8 @@ func _blowjob(t: float) -> void:
 	m["elbow_r"].rotation_degrees = Vector3(-10, 0, 0)
 	m["leg_l"].rotation_degrees = Vector3(0, 0, 5)
 	m["leg_r"].rotation_degrees = Vector3(0, 0, -5)
-	m["knee_l"].rotation_degrees = Vector3(0, 0, 0)
-	m["knee_r"].rotation_degrees = Vector3(0, 0, 0)
+	m["knee_l"].rotation_degrees = Vector3.ZERO
+	m["knee_r"].rotation_degrees = Vector3.ZERO
 	cam_target = Vector3(-1.9, 1.15, 1.15)
 	look_target = Vector3(0, 0.95, 0.35)
 
@@ -315,16 +315,16 @@ func _pee(t: float) -> void:
 	look_target = Vector3(0, 0.95, 0.25)
 
 func _erect() -> void:
-	var e := erection
+	var e: float = erection
 	var p: Node3D = m["cock_pivot"]
 	p.rotation_degrees = Vector3(lerp(-58.0, -4.0, e), 0, 0)
 	var s: MeshInstance3D = m["shaft"]
 	s.scale = Vector3(0.72 + 0.45 * e, 0.52 + 0.80 * e, 0.72 + 0.45 * e)
 
 func _react() -> void:
-	var ms := float(Time.get_ticks_msec())
-	var amp := clamp(speed * 0.05, 0.0, 0.12) * (0.4 + erection)
-	var bob := sin(ms * 0.012) * amp
+	var ms: float = float(Time.get_ticks_msec())
+	var amp: float = clamp(speed * 0.05, 0.0, 0.12) * (0.4 + erection)
+	var bob: float = sin(ms * 0.012) * amp
 	f["chest"].scale = Vector3(1.0 + bob, 1.0 - bob * 0.6, 1.0 + bob)
 	f["hips"].rotation_degrees.z = sin(ms * 0.010) * amp * 40.0
 	m["head"].rotation_degrees.y = sin(ms * 0.004) * 3.0
