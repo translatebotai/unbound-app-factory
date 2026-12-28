@@ -111,36 +111,35 @@ func _process(delta: float) -> void:
 
 	_process_voice_queue(delta)
 
-func _load_audio_safe(path: String, loop_audio: bool = false) -> AudioStream:
-	# 1. Agar Godot .import cache maujood hai, toh normal load() safe hai
-	if FileAccess.file_exists(path + ".import") and ResourceLoader.exists(path):
-		var res: Resource = load(path)
-		if res is AudioStream:
-			if loop_audio and res is AudioStreamOggVorbis:
-				(res as AudioStreamOggVorbis).loop = true
-			elif loop_audio and res is AudioStreamMP3:
-				(res as AudioStreamMP3).loop = true
-			return res as AudioStream
+func _load_audio_raw(path: String, loop_audio: bool = false) -> AudioStream:
+	if not FileAccess.file_exists(path):
+		return null
 
-	# 2. Warna raw file bytes se seedha AudioStream banao (Zero ResourceLoader error!)
-	if FileAccess.file_exists(path):
-		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
-		if bytes.size() > 128:
-			# Ogg ("OggS")
-			if bytes[0] == 79 and bytes[1] == 103 and bytes[2] == 103 and bytes[3] == 83:
-				var ogg: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_buffer(bytes)
-				if ogg != null:
-					ogg.loop = loop_audio
-					return ogg
-			# WAV ("RIFF")
-			elif bytes[0] == 82 and bytes[1] == 73 and bytes[2] == 70 and bytes[3] == 70:
-				return _parse_pcm_wav(bytes, loop_audio)
-			# MP3 (ID3 / MPEG frame)
-			else:
-				var mp3 := AudioStreamMP3.new()
-				mp3.data = bytes
-				mp3.loop = loop_audio
-				return mp3
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	if bytes.size() < 256:
+		return null
+
+	# Ogg Vorbis ("OggS")
+	if bytes[0] == 79 and bytes[1] == 103 and bytes[2] == 103 and bytes[3] == 83:
+		var ogg: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_buffer(bytes)
+		if ogg != null:
+			ogg.loop = loop_audio
+			return ogg
+		return null
+
+	# PCM WAV ("RIFF")
+	if bytes[0] == 82 and bytes[1] == 73 and bytes[2] == 70 and bytes[3] == 70:
+		return _parse_pcm_wav(bytes, loop_audio)
+
+	# Valid MP3 ("ID3" tag ya MPEG frame sync 0xFF 0xE0)
+	var is_id3: bool = (bytes[0] == 73 and bytes[1] == 68 and bytes[2] == 51)
+	var is_mpeg_sync: bool = (bytes[0] == 255 and (bytes[1] & 224) == 224)
+	if is_id3 or is_mpeg_sync:
+		var mp3 := AudioStreamMP3.new()
+		mp3.data = bytes
+		mp3.loop = loop_audio
+		return mp3
+
 	return null
 
 func _parse_pcm_wav(bytes: PackedByteArray, loop_audio: bool) -> AudioStreamWAV:
@@ -177,7 +176,7 @@ func _load_all_streams() -> void:
 	for key in AUDIO_FILES.keys():
 		var k: String = String(key)
 		var path: String = String(AUDIO_FILES[k])
-		var stream: AudioStream = _load_audio_safe(path, k == "engine")
+		var stream: AudioStream = _load_audio_raw(path, k == "engine")
 		if stream != null:
 			_streams[k] = stream
 		else:
@@ -187,7 +186,7 @@ func _load_voice_streams() -> void:
 	for key in VOICE_FILES.keys():
 		var k: String = String(key)
 		var path: String = String(VOICE_FILES[k])
-		var stream: AudioStream = _load_audio_safe(path, false)
+		var stream: AudioStream = _load_audio_raw(path, false)
 		if stream != null:
 			_voice_streams[k] = stream
 
