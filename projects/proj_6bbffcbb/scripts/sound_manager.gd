@@ -3,6 +3,7 @@ extends Node
 var _engine_player: AudioStreamPlayer
 var _horn_player: AudioStreamPlayer
 var _voice_player: AudioStreamPlayer
+var _rain_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 var _voice_streams: Dictionary = {}
@@ -73,22 +74,29 @@ const VOICE_LINES: Dictionary = {
 }
 
 func _ready() -> void:
-	_load_all_streams()
+	_load_main_streams()
 	_load_voice_streams()
 	_streams["conductor_bell"] = _make_conductor_bell_wav()
 	_streams["bump_thump"] = _make_bump_thump_wav()
+	_streams["rain_loop"] = _make_rain_loop_wav()
 
 	_engine_player = AudioStreamPlayer.new()
-	_engine_player.volume_db = -9.5
+	_engine_player.volume_db = -9.0
 	add_child(_engine_player)
 
 	_horn_player = AudioStreamPlayer.new()
-	_horn_player.volume_db = -1.5
+	_horn_player.volume_db = -1.0
 	add_child(_horn_player)
 
 	_voice_player = AudioStreamPlayer.new()
-	_voice_player.volume_db = 1.5
+	_voice_player.volume_db = 2.0
 	add_child(_voice_player)
+
+	_rain_player = AudioStreamPlayer.new()
+	_rain_player.volume_db = -16.0
+	_rain_player.stream = _streams["rain_loop"]
+	add_child(_rain_player)
+	_rain_player.play()
 
 	for i in range(6):
 		var p := AudioStreamPlayer.new()
@@ -111,27 +119,48 @@ func _process(delta: float) -> void:
 
 	_process_voice_queue(delta)
 
+func _load_main_streams() -> void:
+	# Main 11 audio files imported hoti hain -> ResourceLoader se Android APK mein 100% bajengi!
+	for key in AUDIO_FILES.keys():
+		var k: String = String(key)
+		var path: String = String(AUDIO_FILES[k])
+		var loaded: AudioStream = null
+
+		if ResourceLoader.exists(path):
+			var res: Resource = load(path)
+			if res is AudioStream:
+				loaded = res as AudioStream
+				if k == "engine" and loaded is AudioStreamOggVorbis:
+					(loaded as AudioStreamOggVorbis).loop = true
+				elif k == "engine" and loaded is AudioStreamMP3:
+					(loaded as AudioStreamMP3).loop = true
+
+		if loaded == null:
+			loaded = _load_audio_raw(path, k == "engine")
+
+		_streams[k] = loaded if loaded != null else _make_fallback_tone(k)
+
+func _load_voice_streams() -> void:
+	# Voices ko raw bytes se padho taaki agar generate na hui hon toh kabhi ResourceLoader error na aaye
+	for key in VOICE_FILES.keys():
+		var k: String = String(key)
+		var path: String = String(VOICE_FILES[k])
+		var stream: AudioStream = _load_audio_raw(path, false)
+		if stream != null:
+			_voice_streams[k] = stream
+
 func _load_audio_raw(path: String, loop_audio: bool = false) -> AudioStream:
 	if not FileAccess.file_exists(path):
 		return null
-
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	if bytes.size() < 256:
 		return null
-
-	# Ogg Vorbis ("OggS")
 	if bytes[0] == 79 and bytes[1] == 103 and bytes[2] == 103 and bytes[3] == 83:
 		var ogg: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_buffer(bytes)
 		if ogg != null:
 			ogg.loop = loop_audio
 			return ogg
 		return null
-
-	# PCM WAV ("RIFF")
-	if bytes[0] == 82 and bytes[1] == 73 and bytes[2] == 70 and bytes[3] == 70:
-		return _parse_pcm_wav(bytes, loop_audio)
-
-	# Valid MP3 ("ID3" tag ya MPEG frame sync 0xFF 0xE0)
 	var is_id3: bool = (bytes[0] == 73 and bytes[1] == 68 and bytes[2] == 51)
 	var is_mpeg_sync: bool = (bytes[0] == 255 and (bytes[1] & 224) == 224)
 	if is_id3 or is_mpeg_sync:
@@ -139,56 +168,7 @@ func _load_audio_raw(path: String, loop_audio: bool = false) -> AudioStream:
 		mp3.data = bytes
 		mp3.loop = loop_audio
 		return mp3
-
 	return null
-
-func _parse_pcm_wav(bytes: PackedByteArray, loop_audio: bool) -> AudioStreamWAV:
-	if bytes.size() < 44:
-		return null
-	var channels: int = bytes.decode_u16(22)
-	var sample_rate: int = bytes.decode_u32(24)
-	var bits: int = bytes.decode_u16(34)
-	if bits != 16 or sample_rate <= 0:
-		return null
-	var offset: int = 12
-	while offset + 8 <= bytes.size():
-		var chunk_id: String = bytes.slice(offset, offset + 4).get_string_from_ascii()
-		var chunk_size: int = bytes.decode_u32(offset + 4)
-		offset += 8
-		if chunk_size <= 0:
-			break
-		if chunk_id == "data":
-			var end_idx: int = mini(offset + chunk_size, bytes.size())
-			var wav := AudioStreamWAV.new()
-			wav.format = AudioStreamWAV.FORMAT_16_BITS
-			wav.mix_rate = sample_rate
-			wav.stereo = (channels >= 2)
-			wav.data = bytes.slice(offset, end_idx)
-			if loop_audio:
-				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				wav.loop_begin = 0
-				wav.loop_end = wav.data.size() / (2 * maxi(1, channels))
-			return wav
-		offset += chunk_size
-	return null
-
-func _load_all_streams() -> void:
-	for key in AUDIO_FILES.keys():
-		var k: String = String(key)
-		var path: String = String(AUDIO_FILES[k])
-		var stream: AudioStream = _load_audio_raw(path, k == "engine")
-		if stream != null:
-			_streams[k] = stream
-		else:
-			_streams[k] = _make_fallback_tone(k)
-
-func _load_voice_streams() -> void:
-	for key in VOICE_FILES.keys():
-		var k: String = String(key)
-		var path: String = String(VOICE_FILES[k])
-		var stream: AudioStream = _load_audio_raw(path, false)
-		if stream != null:
-			_voice_streams[k] = stream
 
 func start_engine() -> void:
 	if _streams.has("engine"):
@@ -235,8 +215,6 @@ func play_conductor_bell() -> void:
 
 func play_bump_thump() -> void:
 	play_sfx("bump_thump", -2.0)
-
-# --- HINDI VOICE DIALOGUE SYSTEM ---
 
 func queue_voice(voice_key: String, interrupt: bool = false) -> void:
 	if interrupt:
@@ -316,7 +294,7 @@ func _process_voice_queue(delta: float) -> void:
 		GameState.show_subtitle(speaker, txt, 2.4)
 		_voice_wait_timer = 2.5
 
-# --- PROCEDURAL AUDIO SYNTHESIZERS (BELL, BUMP & FALLBACKS) ---
+# --- PROCEDURAL SYNTHESIZERS (BELL, BUMP, RAIN) ---
 
 func _make_conductor_bell_wav() -> AudioStreamWAV:
 	var sr: int = 22050
@@ -324,7 +302,6 @@ func _make_conductor_bell_wav() -> AudioStreamWAV:
 	var frames: int = int(float(sr) * dur)
 	var data := PackedByteArray()
 	data.resize(frames * 2)
-
 	for i in range(frames):
 		var t: float = float(i) / float(sr)
 		var sig: float = 0.0
@@ -338,7 +315,6 @@ func _make_conductor_bell_wav() -> AudioStreamWAV:
 		var s16: int = clampi(int(sig * 0.65 * 32767.0), -32768, 32767)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
-
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = sr
@@ -352,7 +328,6 @@ func _make_bump_thump_wav() -> AudioStreamWAV:
 	var frames: int = int(float(sr) * dur)
 	var data := PackedByteArray()
 	data.resize(frames * 2)
-
 	for i in range(frames):
 		var t: float = float(i) / float(sr)
 		var env: float = exp(-t * 18.0)
@@ -361,7 +336,6 @@ func _make_bump_thump_wav() -> AudioStreamWAV:
 		var s16: int = clampi(int(sig * 32767.0), -32768, 32767)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
-
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = sr
@@ -369,12 +343,35 @@ func _make_bump_thump_wav() -> AudioStreamWAV:
 	wav.data = data
 	return wav
 
+func _make_rain_loop_wav() -> AudioStreamWAV:
+	var sr: int = 16000
+	var dur: float = 2.0
+	var frames: int = int(float(sr) * dur)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var prev: float = 0.0
+	for i in range(frames):
+		var white: float = randf_range(-1.0, 1.0)
+		# Soft low-passed rain hiss
+		prev = prev * 0.82 + white * 0.18
+		var s16: int = clampi(int(prev * 0.35 * 32767.0), -32768, 32767)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sr
+	wav.stereo = false
+	wav.data = data
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = frames
+	return wav
+
 func _make_fallback_tone(key: String) -> AudioStreamWAV:
 	var sample_rate: int = 22050
 	var duration: float = 0.35
 	var freq: float = 220.0
 	var is_loop: bool = false
-
 	match key:
 		"engine":
 			duration = 0.6
@@ -398,11 +395,9 @@ func _make_fallback_tone(key: String) -> AudioStreamWAV:
 		_:
 			duration = 0.25
 			freq = 330.0
-
 	var frames: int = int(float(sample_rate) * duration)
 	var data := PackedByteArray()
 	data.resize(frames * 2)
-
 	for i in range(frames):
 		var t: float = float(i) / float(sample_rate)
 		var env: float = 1.0 if is_loop else (1.0 - (float(i) / float(frames)))
@@ -410,7 +405,6 @@ func _make_fallback_tone(key: String) -> AudioStreamWAV:
 		var s16: int = clampi(int(val * 32767.0), -32768, 32767)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF
-
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = sample_rate

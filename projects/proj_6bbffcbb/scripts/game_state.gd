@@ -7,7 +7,7 @@ signal zone_changed(zone_name: String)
 signal bus_type_changed(bus_index: int)
 signal trip_finished(earnings: int)
 
-const ROUTE_LENGTH_M: float = 3200.0
+const ROUTE_LENGTH_M: float = RoadMath.ROUTE_LENGTH
 const BUS_NAMES: Array[String] = [
 	"MP Roadways Express",
 	"Deluxe AC Volvo Coach",
@@ -21,14 +21,15 @@ var health: float = 100.0
 var passengers: int = 0
 var max_passengers: int = 20
 var speed_kmh: float = 0.0
+var bus_pos_z: float = 18.0
 var distance_remaining: float = ROUTE_LENGTH_M
 var route_progress: float = 0.0
 
 var bus_type_index: int = 0
 var door_open: bool = false
-var headlights_on: bool = false
+var headlights_on: bool = true
 var cabin_light_on: bool = false
-var wipers_on: bool = false
+var wipers_on: bool = true
 var indicator_state: int = 0 # -1 = Left, 0 = Off, 1 = Right
 var use_steering_wheel: bool = true
 
@@ -47,12 +48,13 @@ func reset_trip() -> void:
 	health = 100.0
 	passengers = 0
 	speed_kmh = 0.0
+	bus_pos_z = 18.0
 	distance_remaining = ROUTE_LENGTH_M
 	route_progress = 0.0
 	door_open = false
-	headlights_on = false
+	headlights_on = true
 	cabin_light_on = false
-	wipers_on = false
+	wipers_on = true
 	indicator_state = 0
 	trip_completed = false
 	is_refueling = false
@@ -89,6 +91,7 @@ func get_bus_name() -> String:
 	return BUS_NAMES[clampi(bus_type_index, 0, BUS_NAMES.size() - 1)]
 
 func update_route_distance(bus_z: float) -> void:
+	bus_pos_z = bus_z
 	distance_remaining = clampf(ROUTE_LENGTH_M - bus_z, 0.0, ROUTE_LENGTH_M)
 	route_progress = clampf(bus_z / ROUTE_LENGTH_M, 0.0, 1.0)
 
@@ -166,7 +169,7 @@ func complete_trip() -> void:
 	if trip_completed:
 		return
 	trip_completed = true
-	var bonus: int = 350 + (passengers * 45)
+	var bonus: int = 450 + (passengers * 45)
 	money += bonus
 	show_toast("Bhopal ISBT pahunch gaye! Trip Bonus +₹%d" % bonus)
 	trip_finished.emit(bonus)

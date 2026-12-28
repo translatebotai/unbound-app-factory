@@ -2,7 +2,7 @@ extends Node3D
 
 const TOTAL_VEHICLES: int = 18
 const HIGHWAY_ACTIVE_COUNT: int = 12
-const ROUTE_LIMIT_Z: float = 3130.0
+const ROUTE_LIMIT_Z: float = RoadMath.ROUTE_LENGTH - 120.0
 const FORWARD_LANES: Array[float] = [7.6, 2.8]    # Left side (+X): Slow & Overtake lane
 const ONCOMING_LANES: Array[float] = [-7.6, -2.8] # Right side (-X): Oncoming lanes
 
@@ -30,7 +30,7 @@ func _spawn_initial_traffic() -> void:
 		var dir_z: float = 1.0 if is_forward else -1.0
 		var lane_idx: int = (i / 2) % 2
 		var lane_x: float = FORWARD_LANES[lane_idx] if is_forward else ONCOMING_LANES[lane_idx]
-		var start_z: float = 95.0 + float(i) * 34.0
+		var start_z: float = 135.0 + float(i) * 48.0
 
 		var spec: Dictionary = VEHICLE_SPECS[i % VEHICLE_SPECS.size()]
 		var active_now: bool = i < HIGHWAY_ACTIVE_COUNT
@@ -40,8 +40,9 @@ func _spawn_initial_traffic() -> void:
 func _create_vehicle(spec: Dictionary, dir_z: float, lane_idx: int, lane_x: float, start_z: float, is_active: bool) -> Dictionary:
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
-	body.position = Vector3(lane_x, 0.04, start_z if is_active else -400.0)
-	body.rotation_degrees.y = 0.0 if dir_z > 0.0 else 180.0
+	var init_pos: Vector3 = RoadMath.road_to_world(start_z, lane_x, 0.04) if is_active else Vector3(0.0, -50.0, -400.0)
+	body.position = init_pos
+	body.rotation.y = RoadMath.get_road_yaw(start_z) + (0.0 if dir_z > 0.0 else PI)
 	body.visible = is_active
 	add_child(body)
 
@@ -59,15 +60,15 @@ func _create_vehicle(spec: Dictionary, dir_z: float, lane_idx: int, lane_x: floa
 
 	var head_mat := StandardMaterial3D.new()
 	head_mat.albedo_color = Color(1.0, 0.98, 0.86)
-	head_mat.emission = Color(1.0, 0.95, 0.78)
+	head_mat.emission = Color(1.0, 0.94, 0.72)
 	head_mat.emission_enabled = true
-	head_mat.emission_energy_multiplier = 1.0
+	head_mat.emission_energy_multiplier = 1.4
 
 	var tail_mat := StandardMaterial3D.new()
 	tail_mat.albedo_color = Color(0.68, 0.08, 0.08)
 	tail_mat.emission = Color(1.0, 0.10, 0.08)
 	tail_mat.emission_enabled = true
-	tail_mat.emission_energy_multiplier = 0.7
+	tail_mat.emission_energy_multiplier = 0.8
 
 	var l_ind := StandardMaterial3D.new()
 	l_ind.albedo_color = Color(0.55, 0.35, 0.05)
@@ -92,7 +93,9 @@ func _create_vehicle(spec: Dictionary, dir_z: float, lane_idx: int, lane_x: floa
 		"type": vtype,
 		"dir": dir_z,
 		"lane_idx": lane_idx,
+		"lane_x": lane_x,
 		"target_x": lane_x,
+		"z": start_z,
 		"max_speed": float(spec["speed"]) + randf_range(-1.2, 1.8),
 		"speed": float(spec["speed"]) * 0.75,
 		"len": v_len,
@@ -118,7 +121,7 @@ func _physics_process(delta: float) -> void:
 
 	var player_pos: Vector3 = _player.global_position
 	var player_z: float = player_pos.z
-	var in_city_zone: bool = player_z > 1920.0
+	var in_city_zone: bool = player_z > 2940.0
 	var desired_active: int = TOTAL_VEHICLES if in_city_zone else HIGHWAY_ACTIVE_COUNT
 	var p_bounds: Dictionary = _compute_player_footprint()
 
@@ -127,7 +130,6 @@ func _physics_process(delta: float) -> void:
 		var body: AnimatableBody3D = v["body"] as AnimatableBody3D
 		var col: CollisionShape3D = v["col"] as CollisionShape3D
 
-		# Activate extra traffic smoothly as player enters Bhopal outskirts & main city
 		var should_be_active: bool = i < desired_active
 		if should_be_active and not bool(v["active"]):
 			v["active"] = true
@@ -140,34 +142,33 @@ func _physics_process(delta: float) -> void:
 				v["active"] = false
 				body.visible = false
 				col.disabled = true
-				body.position = Vector3(0.0, 0.04, -400.0)
+				body.position = Vector3(0.0, -50.0, -400.0)
 			continue
 
 		var dir_z: float = float(v["dir"])
-		var pos: Vector3 = body.position
+		var z_cur: float = float(v["z"])
+		var lane_x: float = float(v["lane_x"])
 		v["horn_cd"] = maxf(0.0, float(v["horn_cd"]) - delta)
 		v["overtake_cd"] = maxf(0.0, float(v["overtake_cd"]) - delta)
 
-		# Recycle far behind, far ahead, or beyond terminal
-		var rel_z: float = pos.z - player_z
+		var rel_z: float = z_cur - player_z
 		var max_ahead: float = 250.0 if in_city_zone else 310.0
-		if rel_z < -85.0 or rel_z > max_ahead or pos.z > ROUTE_LIMIT_Z or pos.z < 20.0:
+		if rel_z < -85.0 or rel_z > max_ahead or z_cur > ROUTE_LIMIT_Z or z_cur < 35.0:
 			_recycle_vehicle(i, v, player_z, in_city_zone, p_bounds)
 			continue
 
-		var city_speed_cap: float = 12.5 if in_city_zone else 22.0
+		var city_speed_cap: float = 12.2 if in_city_zone else 21.5
 		var target_speed: float = minf(float(v["max_speed"]), city_speed_cap)
 
-		var obs: Dictionary = _scan_ahead(i, v, pos, dir_z, p_bounds)
+		var world_pos: Vector3 = body.global_position
+		var obs: Dictionary = _scan_ahead(i, v, world_pos, lane_x, dir_z, p_bounds)
 		var blocked_dist: float = float(obs["dist"])
 		var is_player_obs: bool = bool(obs["is_player"])
 		var obs_speed: float = float(obs["obs_speed"])
 		v["blocked_by_player"] = false
 
-		# 1. Main City Traffic Light check
-		if _world.has_method("is_red_light_ahead") and _world.is_red_light_ahead(pos.z, dir_z):
+		if _world.has_method("is_red_light_ahead") and _world.is_red_light_ahead(z_cur, dir_z):
 			target_speed = 0.0
-		# 2. Smart Obstacle & Road-Block Reaction
 		elif blocked_dist < 28.0:
 			if blocked_dist < 9.5:
 				target_speed = 0.0
@@ -180,15 +181,14 @@ func _physics_process(delta: float) -> void:
 			if float(v["overtake_cd"]) <= 0.0 and blocked_dist > 5.0:
 				switched = _try_switch_lane(i, v, p_bounds)
 
-			# If blocked by player bus and cannot overtake (e.g. horizontal road block), stop cleanly, flash lights & honk!
 			if is_player_obs and not switched and blocked_dist < 18.0:
 				v["blocked_by_player"] = true
 				if blocked_dist < 12.0:
 					target_speed = 0.0
-				if float(v["horn_cd"]) <= 0.0 and absf(pos.z - player_z) < 46.0:
+				if float(v["horn_cd"]) <= 0.0 and absf(z_cur - player_z) < 46.0:
 					SoundManager.play_sfx(String(v["horn"]), -8.5)
 					v["horn_cd"] = randf_range(3.2, 6.0)
-			elif not is_player_obs and blocked_dist < 14.0 and float(v["horn_cd"]) <= 0.0 and absf(pos.z - player_z) < 38.0:
+			elif not is_player_obs and blocked_dist < 14.0 and float(v["horn_cd"]) <= 0.0 and absf(z_cur - player_z) < 38.0:
 				SoundManager.play_sfx(String(v["horn"]), -12.0)
 				v["horn_cd"] = randf_range(5.0, 9.0)
 
@@ -199,36 +199,33 @@ func _physics_process(delta: float) -> void:
 			cur_speed = 0.0
 		v["speed"] = cur_speed
 
-		# Smooth lateral lane switch
 		var tx: float = float(v["target_x"])
-		var dx: float = tx - pos.x
-		var move_x: float = 0.0
+		var dx: float = tx - lane_x
 		if absf(dx) > 0.08:
-			# Only steer laterally if moving or creeping safely
-			var lat_spd: float = 2.8 if cur_speed > 2.5 else 1.4
-			move_x = clampf(dx, -lat_spd * delta, lat_spd * delta)
+			var lat_spd: float = 3.0 if cur_speed > 2.5 else 1.5
+			lane_x += clampf(dx, -lat_spd * delta, lat_spd * delta)
 		else:
-			pos.x = tx
+			lane_x = tx
 			v["ind_dir"] = 0
 
-		pos.x += move_x
-		pos.z += dir_z * cur_speed * delta
+		z_cur = clampf(z_cur + dir_z * cur_speed * delta, 35.0, ROUTE_LIMIT_Z)
+		v["lane_x"] = lane_x
+		v["z"] = z_cur
 
-		var base_yaw: float = 0.0 if dir_z > 0.0 else 180.0
-		var tilt: float = clampf(dx * 5.2, -11.0, 11.0) * dir_z
-		body.rotation_degrees.y = lerpf(body.rotation_degrees.y, base_yaw + tilt, clampf(delta * 6.5, 0.0, 1.0))
-		body.position = pos
+		var next_pos: Vector3 = RoadMath.road_to_world(z_cur, lane_x, 0.04)
+		var road_yaw: float = RoadMath.get_road_yaw(z_cur)
+		var road_pitch: float = -RoadMath.get_road_pitch(z_cur)
+		var steer_tilt: float = deg_to_rad(clampf(dx * 5.2, -11.0, 11.0)) * dir_z
 
-		# Spin tyres realistically according to speed
+		body.position = next_pos
+		body.rotation = Vector3(road_pitch * dir_z, road_yaw + (0.0 if dir_z > 0.0 else PI) + steer_tilt, 0.0)
+
 		var w_rad: float = maxf(0.15, float(v["w_rad"]))
 		var spin_step: float = (cur_speed * delta) / w_rad
-		var wheels: Array = v["wheels"]
-		for wp in wheels:
+		for wp in v["wheels"]:
 			(wp as Node3D).rotate_x(spin_step)
 
 		_update_vehicle_lights(v, target_speed < cur_speed - 0.8 or cur_speed < 0.5, delta)
-
-# --- ORIENTED PLAYER BUS FOOTPRINT (DETECTS HORIZONTAL ROAD BLOCKS!) ---
 
 func _compute_player_footprint() -> Dictionary:
 	var xf: Transform3D = _player.global_transform
@@ -257,39 +254,37 @@ func _compute_player_footprint() -> Dictionary:
 		"speed": GameState.speed_kmh / 3.6
 	}
 
-func _scan_ahead(self_idx: int, v: Dictionary, pos: Vector3, dir_z: float, p_bounds: Dictionary) -> Dictionary:
+func _scan_ahead(self_idx: int, v: Dictionary, world_pos: Vector3, lane_x: float, dir_z: float, p_bounds: Dictionary) -> Dictionary:
 	var min_d: float = 999.0
 	var is_player_hit: bool = false
 	var obs_spd: float = 20.0
 
 	var half_w: float = float(v["w"]) * 0.5 + 0.55
 	var half_l: float = float(v["len"]) * 0.5
+	var z_cur: float = float(v["z"])
 
-	# 1. Check Player Bus rotated world footprint (catches straight, diagonal, or full horizontal roadblock!)
-	var p_min_x: float = float(p_bounds["min_x"])
-	var p_max_x: float = float(p_bounds["max_x"])
-	if pos.x + half_w > p_min_x and pos.x - half_w < p_max_x:
+	if world_pos.x + half_w > float(p_bounds["min_x"]) and world_pos.x - half_w < float(p_bounds["max_x"]):
 		var gap_p: float = 999.0
 		if dir_z > 0.0:
-			gap_p = float(p_bounds["min_z"]) - (pos.z + half_l)
+			gap_p = float(p_bounds["min_z"]) - (world_pos.z + half_l)
 		else:
-			gap_p = (pos.z - half_l) - float(p_bounds["max_z"])
+			gap_p = (world_pos.z - half_l) - float(p_bounds["max_z"])
 		if gap_p > -1.5 and gap_p < min_d:
 			min_d = maxf(0.0, gap_p)
 			is_player_hit = true
 			obs_spd = float(p_bounds["speed"])
 
-	# 2. Check all other active NPC vehicles in front
 	for j in range(_vehicles.size()):
 		if j == self_idx:
 			continue
 		var other: Dictionary = _vehicles[j]
 		if not bool(other["active"]):
 			continue
-		var opos: Vector3 = (other["body"] as AnimatableBody3D).position
+		var o_lane_x: float = float(other["lane_x"])
 		var comb_w: float = (float(v["w"]) + float(other["w"])) * 0.5 + 0.45
-		if absf(pos.x - opos.x) < comb_w:
-			var dz: float = (opos.z - pos.z) * dir_z
+		if absf(lane_x - o_lane_x) < comb_w:
+			var oz: float = float(other["z"])
+			var dz: float = (oz - z_cur) * dir_z
 			var gap: float = dz - (half_l + float(other["len"]) * 0.5)
 			if gap > -1.0 and gap < min_d:
 				min_d = maxf(0.0, gap)
@@ -302,29 +297,25 @@ func _try_switch_lane(self_idx: int, v: Dictionary, p_bounds: Dictionary) -> boo
 	var dir_z: float = float(v["dir"])
 	var lanes: Array[float] = FORWARD_LANES if dir_z > 0.0 else ONCOMING_LANES
 	var new_idx: int = 1 - int(v["lane_idx"])
-	var cand_x: float = lanes[new_idx]
-	var pos: Vector3 = (v["body"] as AnimatableBody3D).position
+	var cand_lane_x: float = lanes[new_idx]
+	var z_cur: float = float(v["z"])
+	var cand_world: Vector3 = RoadMath.road_to_world(z_cur, cand_lane_x, 0.0)
 	var half_w: float = float(v["w"]) * 0.5 + 0.65
 
-	# Check if the candidate lane is ALSO blocked by the player's horizontal bus!
-	if cand_x + half_w > float(p_bounds["min_x"]) and cand_x - half_w < float(p_bounds["max_x"]):
+	if cand_world.x + half_w > float(p_bounds["min_x"]) and cand_world.x - half_w < float(p_bounds["max_x"]):
 		var p_center_z: float = (float(p_bounds["min_z"]) + float(p_bounds["max_z"])) * 0.5
-		if absf(pos.z - p_center_z) < 28.0:
+		if absf(z_cur - p_center_z) < 28.0:
 			return false
 
-	# Check other NPC vehicles in the candidate lane
 	for j in range(_vehicles.size()):
-		if j == self_idx:
+		if j == self_idx or not bool(_vehicles[j]["active"]):
 			continue
 		var other: Dictionary = _vehicles[j]
-		if not bool(other["active"]):
-			continue
-		var opos: Vector3 = (other["body"] as AnimatableBody3D).position
-		if absf(cand_x - opos.x) < 2.5 and absf(pos.z - opos.z) < 20.0:
+		if absf(cand_lane_x - float(other["lane_x"])) < 2.5 and absf(z_cur - float(other["z"])) < 20.0:
 			return false
 
 	v["lane_idx"] = new_idx
-	v["target_x"] = cand_x
+	v["target_x"] = cand_lane_x
 	v["overtake_cd"] = 6.5
 	v["ind_dir"] = 1 if new_idx == 1 else -1
 	return true
@@ -339,22 +330,25 @@ func _recycle_vehicle(self_idx: int, v: Dictionary, player_z: float, in_city: bo
 	var max_ahead: float = 225.0 if in_city else 290.0
 	var new_z: float = player_z + randf_range(min_ahead, max_ahead)
 	if new_z > ROUTE_LIMIT_Z - 35.0:
-		new_z = maxf(70.0, player_z - randf_range(45.0, 75.0))
+		new_z = maxf(95.0, player_z - randf_range(50.0, 80.0))
 
-	# Avoid spawning inside another vehicle or player
 	for j in range(_vehicles.size()):
 		if j == self_idx or not bool(_vehicles[j]["active"]):
 			continue
-		var opos: Vector3 = (_vehicles[j]["body"] as AnimatableBody3D).position
-		if absf(lane_x - opos.x) < 2.6 and absf(new_z - opos.z) < 18.0:
-			new_z += 22.0
+		var other: Dictionary = _vehicles[j]
+		if absf(lane_x - float(other["lane_x"])) < 2.6 and absf(new_z - float(other["z"])) < 22.0:
+			new_z += 26.0
 
-	if absf(new_z - ((float(p_bounds["min_z"]) + float(p_bounds["max_z"])) * 0.5)) < 24.0:
-		new_z += 35.0
+	var p_center_z: float = (float(p_bounds["min_z"]) + float(p_bounds["max_z"])) * 0.5
+	if absf(new_z - p_center_z) < 26.0:
+		new_z += 38.0
 
+	new_z = clampf(new_z, 60.0, ROUTE_LIMIT_Z - 20.0)
 	var body: AnimatableBody3D = v["body"] as AnimatableBody3D
-	body.position = Vector3(lane_x, 0.04, clampf(new_z, 40.0, ROUTE_LIMIT_Z - 20.0))
-	v["lane_idx"] = lane_idx
+	body.position = RoadMath.road_to_world(new_z, lane_x, 0.04)
+	body.rotation.y = RoadMath.get_road_yaw(new_z) + (0.0 if dir_z > 0.0 else PI)
+	v["z"] = new_z
+	v["lane_x"] = lane_x
 	v["target_x"] = lane_x
 	v["speed"] = float(v["max_speed"]) * 0.72
 	v["ind_dir"] = 0
@@ -362,15 +356,14 @@ func _recycle_vehicle(self_idx: int, v: Dictionary, player_z: float, in_city: bo
 
 func _update_vehicle_lights(v: Dictionary, braking: bool, delta: float) -> void:
 	var tail_mat: StandardMaterial3D = v["tail_mat"] as StandardMaterial3D
-	tail_mat.emission_energy_multiplier = 2.6 if braking else 0.7
+	tail_mat.emission_energy_multiplier = 2.6 if braking else 0.8
 
-	# Flash headlights rapidly when blocked by a road-blocking player bus!
 	var head_mat: StandardMaterial3D = v["head_mat"] as StandardMaterial3D
 	if bool(v["blocked_by_player"]):
 		v["flash_timer"] = fmod(float(v["flash_timer"]) + delta, 0.55)
-		head_mat.emission_energy_multiplier = 3.5 if float(v["flash_timer"]) < 0.25 else 0.8
+		head_mat.emission_energy_multiplier = 3.8 if float(v["flash_timer"]) < 0.25 else 0.9
 	else:
-		head_mat.emission_energy_multiplier = 1.1
+		head_mat.emission_energy_multiplier = 1.4
 
 	var ind_dir: int = int(v["ind_dir"])
 	var l_mat: StandardMaterial3D = v["l_ind"] as StandardMaterial3D
@@ -384,8 +377,6 @@ func _update_vehicle_lights(v: Dictionary, braking: bool, delta: float) -> void:
 	l_mat.emission_enabled = blink and ind_dir == -1
 	r_mat.emission_enabled = blink and ind_dir == 1
 
-# --- DETAILED PURE-CODE INDIAN VEHICLE BUILDERS (ALL FACING +Z) ---
-
 func _build_vehicle_mesh(parent: Node3D, vtype: String, sz: Vector3, w_rad: float, head_mat: StandardMaterial3D, tail_mat: StandardMaterial3D, l_ind: StandardMaterial3D, r_ind: StandardMaterial3D, wheels: Array[Node3D]) -> void:
 	var trim_mat := _mat(Color(0.11, 0.12, 0.14), 0.78, 0.15)
 	var chrome_mat := _mat(Color(0.84, 0.87, 0.90), 0.20, 0.82)
@@ -397,220 +388,89 @@ func _build_vehicle_mesh(parent: Node3D, vtype: String, sz: Vector3, w_rad: floa
 
 	match vtype:
 		"auto":
-			# Classic Indian Green & Yellow Auto-Rickshaw (3 Wheels)
 			var auto_green := _mat(Color(0.06, 0.44, 0.20), 0.34, 0.22)
 			var auto_yellow := _mat(Color(0.96, 0.78, 0.08), 0.36, 0.18)
 			var canopy_black := _mat(Color(0.12, 0.13, 0.15), 0.88, 0.05)
-
-			# Lower body & yellow waist band
 			_box(parent, Vector3(1.36, 0.62, 2.20), Vector3(0.0, 0.60, -0.18), auto_green)
 			_box(parent, Vector3(1.38, 0.24, 2.22), Vector3(0.0, 0.94, -0.18), auto_yellow)
-			# Rounded front cowling & fender over single front wheel
 			_box(parent, Vector3(0.86, 0.78, 0.78), Vector3(0.0, 0.76, 1.02), auto_yellow)
-			_box(parent, Vector3(0.32, 0.16, 0.56), Vector3(0.0, 0.56, 1.24), auto_green)
-			# Sloped windshield frame & glass
 			var ws := _box(parent, Vector3(1.06, 0.58, 0.06), Vector3(0.0, 1.32, 0.98), glass_mat)
 			ws.rotation_degrees.x = -16.0
-			# Black soft-top canopy + steel corner pillars + rear engine cover
 			_box(parent, Vector3(1.32, 0.14, 2.18), Vector3(0.0, 1.78, -0.12), canopy_black)
 			_box(parent, Vector3(1.30, 0.68, 0.12), Vector3(0.0, 1.38, -1.24), canopy_black)
-			for px in [-0.62, 0.62]:
-				_cyl(parent, 0.025, 0.025, 0.82, Vector3(px, 1.38, 0.72), chrome_mat)
-				_cyl(parent, 0.025, 0.025, 0.82, Vector3(px, 1.38, -0.25), chrome_mat)
-				_cyl(parent, 0.025, 0.025, 0.82, Vector3(px, 1.38, -1.20), chrome_mat)
-			# Driver & passenger bench inside open auto
-			_box(parent, Vector3(1.18, 0.38, 0.44), Vector3(0.0, 0.92, -0.82), _mat(Color(0.32, 0.18, 0.12), 0.8))
-			_box(parent, Vector3(0.45, 0.34, 0.36), Vector3(0.0, 0.90, 0.32), trim_mat)
-
-			# Single central round headlight + rear taillights + indicators
 			_cyl(parent, 0.11, 0.11, 0.08, Vector3(0.0, 0.82, 1.43), head_mat).rotation_degrees.x = 90.0
 			_box(parent, Vector3(0.20, 0.12, 0.06), Vector3(0.48, 0.66, -1.30), tail_mat)
 			_box(parent, Vector3(0.20, 0.12, 0.06), Vector3(-0.48, 0.66, -1.30), tail_mat)
 			_box(parent, Vector3(0.14, 0.10, 0.06), Vector3(0.46, 0.92, 1.40), l_ind)
 			_box(parent, Vector3(0.14, 0.10, 0.06), Vector3(-0.46, 0.92, 1.40), r_ind)
-
-			# 3 Wheels (1 front center, 2 rear)
 			_add_wheel(parent, Vector3(0.0, w_rad, 1.15), w_rad, 0.18, trim_mat, chrome_mat, wheels)
 			_add_wheel(parent, Vector3(0.68, w_rad, -0.88), w_rad, 0.18, trim_mat, chrome_mat, wheels)
 			_add_wheel(parent, Vector3(-0.68, w_rad, -0.88), w_rad, 0.18, trim_mat, chrome_mat, wheels)
-
 		"bike":
-			# Indian Commuter Motorcycle + Helmeted Rider
-			var tank_cols: Array[Color] = [Color(0.78, 0.12, 0.14), Color(0.12, 0.32, 0.72), Color(0.16, 0.18, 0.22)]
-			var tank_mat := _mat(tank_cols[randi() % tank_cols.size()], 0.25, 0.45)
+			var tank_mat := _mat(Color(0.78, 0.12, 0.14), 0.25, 0.45)
 			var jacket_mat := _mat(Color(0.18, 0.24, 0.34), 0.8)
 			var helm_mat := _mat(Color(0.92, 0.92, 0.94), 0.25, 0.2)
-
-			# Frame, engine block, fuel tank, seat & exhaust
 			_box(parent, Vector3(0.28, 0.38, 1.25), Vector3(0.0, 0.56, 0.0), trim_mat)
 			_box(parent, Vector3(0.34, 0.28, 0.56), Vector3(0.0, 0.86, 0.32), tank_mat)
-			_box(parent, Vector3(0.28, 0.16, 0.78), Vector3(0.0, 0.82, -0.32), trim_mat)
-			_cyl(parent, 0.055, 0.065, 0.95, Vector3(-0.22, 0.40, -0.45), chrome_mat).rotation_degrees.x = 90.0
-			# Front forks & handlebar
-			var fork := _box(parent, Vector3(0.26, 0.76, 0.08), Vector3(0.0, 0.72, 0.66), chrome_mat)
-			fork.rotation_degrees.x = -18.0
-			_box(parent, Vector3(0.74, 0.05, 0.06), Vector3(0.0, 1.06, 0.52), trim_mat)
-			# Headlight, taillight & indicators
 			_box(parent, Vector3(0.20, 0.16, 0.12), Vector3(0.0, 0.96, 0.84), head_mat)
 			_box(parent, Vector3(0.16, 0.12, 0.08), Vector3(0.0, 0.80, -0.82), tail_mat)
-			_box(parent, Vector3(0.10, 0.08, 0.06), Vector3(0.24, 0.92, 0.78), l_ind)
-			_box(parent, Vector3(0.10, 0.08, 0.06), Vector3(-0.24, 0.92, 0.78), r_ind)
-			# Rider torso + helmet leaning slightly forward
-			var torso := _box(parent, Vector3(0.36, 0.52, 0.24), Vector3(0.0, 1.18, -0.18), jacket_mat)
-			torso.rotation_degrees.x = 18.0
+			_box(parent, Vector3(0.36, 0.52, 0.24), Vector3(0.0, 1.18, -0.18), jacket_mat)
 			var head := MeshInstance3D.new()
 			var hs := SphereMesh.new()
 			hs.radius = 0.15
-			hs.height = 0.30
 			head.mesh = hs
 			head.material_override = helm_mat
 			head.position = Vector3(0.0, 1.54, -0.06)
 			parent.add_child(head)
-			# 2 Wheels
 			_add_wheel(parent, Vector3(0.0, w_rad, 0.76), w_rad, 0.12, trim_mat, chrome_mat, wheels)
 			_add_wheel(parent, Vector3(0.0, w_rad, -0.74), w_rad, 0.12, trim_mat, chrome_mat, wheels)
-
 		"truck":
-			# Classic Painted Indian Highway Truck ("HORN OK PLEASE")
 			var cab_mat := _mat(Color(0.92, 0.44, 0.08), 0.34, 0.25)
 			var wood_mat := _mat(Color(0.58, 0.30, 0.12), 0.80, 0.05)
 			var stripe_y := _mat(Color(0.96, 0.80, 0.12), 0.45)
-			var stripe_g := _mat(Color(0.10, 0.52, 0.22), 0.45)
-
-			# Steel Chassis & Front Cab (Nose + Cabin + Crown)
 			_box(parent, Vector3(2.10, 0.32, 7.20), Vector3(0.0, 0.72, 0.0), trim_mat)
 			_box(parent, Vector3(2.26, 1.65, 2.05), Vector3(0.0, 1.72, 2.52), cab_mat)
-			_box(parent, Vector3(1.96, 0.92, 0.72), Vector3(0.0, 1.35, 3.68), cab_mat)
 			_box(parent, Vector3(2.30, 0.30, 2.15), Vector3(0.0, 2.66, 2.52), stripe_y)
-			# Front windshield & grille
-			_box(parent, Vector3(2.04, 0.72, 0.08), Vector3(0.0, 2.08, 3.55), glass_mat)
-			_box(parent, Vector3(1.32, 0.52, 0.08), Vector3(0.0, 1.32, 4.05), trim_mat)
-			_box(parent, Vector3(2.38, 0.30, 0.24), Vector3(0.0, 0.68, 4.08), chrome_mat)
-
-			# Wooden Rear Cargo Body with Decorative Indian Stripes & Tarp Top
 			_box(parent, Vector3(2.34, 2.15, 5.15), Vector3(0.0, 1.98, -1.18), wood_mat)
-			_box(parent, Vector3(2.38, 0.28, 5.20), Vector3(0.0, 1.40, -1.18), stripe_y)
-			_box(parent, Vector3(2.38, 0.24, 5.20), Vector3(0.0, 2.55, -1.18), stripe_g)
-			_box(parent, Vector3(2.28, 0.34, 5.05), Vector3(0.0, 3.16, -1.18), _mat(Color(0.16, 0.36, 0.64), 0.85))
-
-			var t_lbl := Label3D.new()
-			t_lbl.text = "HORN OK PLEASE"
-			t_lbl.font_size = 28
-			t_lbl.outline_size = 5
-			t_lbl.modulate = Color(1.0, 0.88, 0.18)
-			t_lbl.position = Vector3(0.0, 1.55, -3.79)
-			t_lbl.rotation_degrees.y = 180.0
-			parent.add_child(t_lbl)
-
-			# Lights
 			for sx in [-0.82, 0.82]:
 				_box(parent, Vector3(0.28, 0.18, 0.06), Vector3(sx, 1.02, 4.06), head_mat)
 				_box(parent, Vector3(0.28, 0.18, 0.06), Vector3(sx, 0.92, -3.78), tail_mat)
 			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(1.05, 1.24, 3.96), l_ind)
 			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(-1.05, 1.24, 3.96), r_ind)
-			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(1.05, 0.92, -3.78), l_ind)
-			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(-1.05, 0.92, -3.78), r_ind)
-
-			# 6 Heavy Wheels (2 front + 4 tandem rear)
 			for sx in [-1.10, 1.10]:
 				_add_wheel(parent, Vector3(sx, w_rad, 2.75), w_rad, 0.28, trim_mat, chrome_mat, wheels)
 				_add_wheel(parent, Vector3(sx, w_rad, -1.45), w_rad, 0.30, trim_mat, chrome_mat, wheels)
 				_add_wheel(parent, Vector3(sx, w_rad, -2.55), w_rad, 0.30, trim_mat, chrome_mat, wheels)
-
 		"npc_bus":
-			# State Roadways NPC Bus
-			var b_cols: Array[Color] = [Color(0.84, 0.22, 0.12), Color(0.12, 0.42, 0.76), Color(0.12, 0.54, 0.32)]
-			var body_mat := _mat(b_cols[randi() % b_cols.size()], 0.28, 0.28)
-			var cream_mat := _mat(Color(0.95, 0.93, 0.85), 0.35)
-
+			var body_mat := _mat(Color(0.84, 0.22, 0.12), 0.28, 0.28)
 			_box(parent, Vector3(sz.x, 1.10, sz.z), Vector3(0.0, 1.02, 0.0), body_mat)
-			_box(parent, Vector3(sz.x + 0.04, 0.22, sz.z + 0.04), Vector3(0.0, 1.46, 0.0), cream_mat)
 			_box(parent, Vector3(sz.x * 0.94, 1.08, sz.z * 0.94), Vector3(0.0, 2.08, 0.0), glass_mat)
 			_box(parent, Vector3(sz.x, 0.34, sz.z * 0.98), Vector3(0.0, 2.78, 0.0), body_mat)
-			_box(parent, Vector3(sz.x * 0.86, 0.14, sz.z * 0.68), Vector3(0.0, 3.04, -0.35), trim_mat)
-			_box(parent, Vector3(sz.x + 0.08, 0.26, 0.22), Vector3(0.0, 0.56, sz.z * 0.5 + 0.06), trim_mat)
-			_box(parent, Vector3(sz.x + 0.08, 0.26, 0.22), Vector3(0.0, 0.56, -sz.z * 0.5 - 0.06), trim_mat)
-
 			for sx in [-0.88, 0.88]:
 				_box(parent, Vector3(0.30, 0.18, 0.06), Vector3(sx, 0.92, sz.z * 0.5 + 0.04), head_mat)
 				_box(parent, Vector3(0.30, 0.20, 0.06), Vector3(sx, 0.92, -sz.z * 0.5 - 0.04), tail_mat)
-			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(1.06, 1.12, sz.z * 0.5 + 0.04), l_ind)
-			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(-1.06, 1.12, sz.z * 0.5 + 0.04), r_ind)
-			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(1.06, 1.12, -sz.z * 0.5 - 0.04), l_ind)
-			_box(parent, Vector3(0.18, 0.14, 0.06), Vector3(-1.06, 1.12, -sz.z * 0.5 - 0.04), r_ind)
-
 			for sx in [-1.14, 1.14]:
 				_add_wheel(parent, Vector3(sx, w_rad, 3.0), w_rad, 0.28, trim_mat, chrome_mat, wheels)
 				_add_wheel(parent, Vector3(sx, w_rad, -3.0), w_rad, 0.28, trim_mat, chrome_mat, wheels)
-
 		"suv":
-			# Indian SUV (Scorpio / Bolero style)
-			var suv_cols: Array[Color] = [Color(0.95, 0.95, 0.97), Color(0.16, 0.18, 0.22), Color(0.58, 0.12, 0.14), Color(0.24, 0.32, 0.42)]
-			var body_mat := _mat(suv_cols[randi() % suv_cols.size()], 0.24, 0.42)
-
-			# Lower body + tall prominent front hood + boxy greenhouse cabin
+			var body_mat := _mat(Color(0.92, 0.92, 0.95), 0.24, 0.42)
 			_box(parent, Vector3(sz.x, 0.72, sz.z), Vector3(0.0, 0.74, 0.0), body_mat)
 			_box(parent, Vector3(sz.x * 0.90, 0.76, sz.z * 0.62), Vector3(0.0, 1.44, -0.58), body_mat)
-			# Sloped windshield + side windows + roof rails
-			var ws := _box(parent, Vector3(sz.x * 0.84, 0.74, 0.08), Vector3(0.0, 1.42, 0.92), glass_mat)
-			ws.rotation_degrees.x = -22.0
 			_box(parent, Vector3(sz.x * 0.92, 0.56, sz.z * 0.54), Vector3(0.0, 1.46, -0.60), glass_mat)
-			for rx in [-0.72, 0.72]:
-				_box(parent, Vector3(0.06, 0.08, 2.3), Vector3(rx, 1.86, -0.58), trim_mat)
-			# Front grille, chrome bar & bumpers
-			_box(parent, Vector3(1.12, 0.34, 0.08), Vector3(0.0, 0.86, sz.z * 0.5 + 0.03), trim_mat)
-			_box(parent, Vector3(1.04, 0.06, 0.06), Vector3(0.0, 0.86, sz.z * 0.5 + 0.07), chrome_mat)
-			_box(parent, Vector3(sz.x + 0.06, 0.22, 0.20), Vector3(0.0, 0.48, sz.z * 0.5 + 0.06), trim_mat)
-			_box(parent, Vector3(sz.x + 0.06, 0.22, 0.20), Vector3(0.0, 0.48, -sz.z * 0.5 - 0.06), trim_mat)
-			# Tailgate spare tyre
-			_cyl(parent, 0.36, 0.36, 0.22, Vector3(0.0, 1.12, -sz.z * 0.5 - 0.12), trim_mat).rotation_degrees.x = 90.0
-
 			for sx in [-0.70, 0.70]:
 				_box(parent, Vector3(0.30, 0.16, 0.06), Vector3(sx, 0.88, sz.z * 0.5 + 0.04), head_mat)
 				_box(parent, Vector3(0.24, 0.26, 0.06), Vector3(sx, 0.92, -sz.z * 0.5 - 0.04), tail_mat)
-			_box(parent, Vector3(0.16, 0.12, 0.06), Vector3(0.86, 0.88, sz.z * 0.5 + 0.04), l_ind)
-			_box(parent, Vector3(0.16, 0.12, 0.06), Vector3(-0.86, 0.88, sz.z * 0.5 + 0.04), r_ind)
-			_box(parent, Vector3(0.16, 0.12, 0.06), Vector3(0.86, 0.72, -sz.z * 0.5 - 0.04), l_ind)
-			_box(parent, Vector3(0.16, 0.12, 0.06), Vector3(-0.86, 0.72, -sz.z * 0.5 - 0.04), r_ind)
-
 			for sx in [-0.94, 0.94]:
 				_add_wheel(parent, Vector3(sx, w_rad, 1.46), w_rad, 0.24, trim_mat, chrome_mat, wheels)
 				_add_wheel(parent, Vector3(sx, w_rad, -1.46), w_rad, 0.24, trim_mat, chrome_mat, wheels)
-
 		_:
-			# Sleek Indian Sedan / Taxi
-			var car_cols: Array[Color] = [
-				Color(0.95, 0.95, 0.97),
-				Color(0.76, 0.14, 0.16),
-				Color(0.12, 0.36, 0.72),
-				Color(0.32, 0.35, 0.40),
-				Color(0.90, 0.66, 0.12)
-			]
-			var body_mat := _mat(car_cols[randi() % car_cols.size()], 0.22, 0.45)
-
+			var body_mat := _mat(Color(0.14, 0.36, 0.72), 0.22, 0.45)
 			_box(parent, Vector3(sz.x, 0.62, sz.z), Vector3(0.0, 0.62, 0.0), body_mat)
 			_box(parent, Vector3(sz.x * 0.86, 0.56, sz.z * 0.48), Vector3(0.0, 1.18, -0.16), body_mat)
-			var ws_c := _box(parent, Vector3(sz.x * 0.82, 0.58, 0.08), Vector3(0.0, 1.16, 0.96), glass_mat)
-			ws_c.rotation_degrees.x = -34.0
-			var rw_c := _box(parent, Vector3(sz.x * 0.82, 0.54, 0.08), Vector3(0.0, 1.16, -1.26), glass_mat)
-			rw_c.rotation_degrees.x = 32.0
 			_box(parent, Vector3(sz.x * 0.88, 0.44, sz.z * 0.42), Vector3(0.0, 1.18, -0.16), glass_mat)
-			# Side mirrors
-			_box(parent, Vector3(0.16, 0.10, 0.12), Vector3(sz.x * 0.52, 0.98, 0.68), body_mat)
-			_box(parent, Vector3(0.16, 0.10, 0.12), Vector3(-sz.x * 0.52, 0.98, 0.68), body_mat)
-			# Front grille & bumpers
-			_box(parent, Vector3(0.96, 0.24, 0.08), Vector3(0.0, 0.68, sz.z * 0.5 + 0.02), trim_mat)
-			_box(parent, Vector3(sz.x + 0.05, 0.20, 0.18), Vector3(0.0, 0.40, sz.z * 0.5 + 0.05), trim_mat)
-			_box(parent, Vector3(sz.x + 0.05, 0.20, 0.18), Vector3(0.0, 0.40, -sz.z * 0.5 - 0.05), trim_mat)
-
 			for sx in [-0.64, 0.64]:
 				_box(parent, Vector3(0.28, 0.14, 0.06), Vector3(sx, 0.72, sz.z * 0.5 + 0.03), head_mat)
 				_box(parent, Vector3(0.28, 0.14, 0.06), Vector3(sx, 0.74, -sz.z * 0.5 - 0.03), tail_mat)
-			_box(parent, Vector3(0.14, 0.10, 0.06), Vector3(0.80, 0.72, sz.z * 0.5 + 0.03), l_ind)
-			_box(parent, Vector3(0.14, 0.10, 0.06), Vector3(-0.80, 0.72, sz.z * 0.5 + 0.03), r_ind)
-			_box(parent, Vector3(0.14, 0.10, 0.06), Vector3(0.80, 0.74, -sz.z * 0.5 - 0.03), l_ind)
-			_box(parent, Vector3(0.14, 0.10, 0.06), Vector3(-0.80, 0.74, -sz.z * 0.5 - 0.03), r_ind)
-
 			for sx in [-0.86, 0.86]:
 				_add_wheel(parent, Vector3(sx, w_rad, 1.32), w_rad, 0.20, trim_mat, chrome_mat, wheels)
 				_add_wheel(parent, Vector3(sx, w_rad, -1.32), w_rad, 0.20, trim_mat, chrome_mat, wheels)
@@ -619,18 +479,12 @@ func _add_wheel(parent: Node3D, pos: Vector3, rad: float, width: float, tire_mat
 	var pivot := Node3D.new()
 	pivot.position = pos
 	parent.add_child(pivot)
-
 	var tire := _cyl(pivot, rad, rad, width, Vector3.ZERO, tire_mat)
 	tire.rotation_degrees.z = 90.0
-
 	var rim := _cyl(pivot, rad * 0.56, rad * 0.56, width + 0.02, Vector3.ZERO, rim_mat)
 	rim.rotation_degrees.z = 90.0
-
-	# Cross bar so tyre spin is clearly visible while moving
 	_box(pivot, Vector3(width + 0.03, 0.04, rad * 0.95), Vector3.ZERO, tire_mat)
 	wheels.append(pivot)
-
-# --- PRIMITIVE HELPERS ---
 
 func _mat(col: Color, rough: float = 0.6, met: float = 0.1) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

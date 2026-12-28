@@ -2,13 +2,14 @@ extends Node3D
 
 const NPC_SCRIPT := preload("res://scripts/npc_factory.gd")
 
-const ROUTE_LENGTH: float = 3240.0
-const ROAD_HALF_WIDTH: float = 10.5
+const ROUTE_LENGTH: float = RoadMath.ROUTE_LENGTH
+const ROAD_HALF_WIDTH: float = RoadMath.ROAD_HALF_WIDTH
 
 var _sky_mat: ProceduralSkyMaterial
 var _env: Environment
 var _sun: DirectionalLight3D
 var _lamp_bulb_mat: StandardMaterial3D
+var _rain_particles: CPUParticles3D
 
 var _stop_npcs: Dictionary = {}
 var _active_boarding_zone: String = ""
@@ -34,6 +35,8 @@ var _asphalt_mat: StandardMaterial3D
 var _bay_asphalt_mat: StandardMaterial3D
 var _grass_mat: StandardMaterial3D
 var _footpath_mat: StandardMaterial3D
+var _brick_mat: StandardMaterial3D
+var _tin_rust_mat: StandardMaterial3D
 var _divider_yellow_mat: StandardMaterial3D
 var _divider_black_mat: StandardMaterial3D
 var _line_white_mat: StandardMaterial3D
@@ -44,24 +47,28 @@ var _railing_mat: StandardMaterial3D
 var _shutter_mat: StandardMaterial3D
 var _tank_blue_mat: StandardMaterial3D
 var _concrete_mat: StandardMaterial3D
+var _river_mat: StandardMaterial3D
 var _plaster_noise: NoiseTexture2D
 
 func _ready() -> void:
 	_setup_environment()
 	_setup_materials()
-	_build_ground_and_road()
+	_build_curved_road_and_terrain()
+	_build_narmada_river_bridge()
 	_build_distant_hills()
 	_build_start_town()
 	_build_nh44_highway()
 	_build_bhopal_outskirts()
 	_build_main_bhopal_city()
-	# Red Lights ONLY inside Main City intersections (NOT on open highway!)
-	_build_traffic_light_at(2620.0)
-	_build_traffic_light_at(2960.0)
+	# Red lights ONLY inside Bhopal city intersections
+	_build_traffic_light_at(4520.0)
+	_build_traffic_light_at(4960.0)
+	_setup_rain_effect()
 
 func _process(delta: float) -> void:
 	_anim_time += delta
-	_update_golden_hour()
+	_update_moody_dusk_lighting()
+	_update_rain_follow()
 	_update_traffic_lights(delta)
 	_update_animated_pads()
 	_update_flyover_cars(delta)
@@ -69,58 +76,80 @@ func _process(delta: float) -> void:
 	_update_dhaba_npcs(delta)
 	_update_terminal_npcs(delta)
 
-# --- ENVIRONMENT & DYNAMIC GOLDEN HOUR SUNSET ---
+# --- MOODY RAINY DUSK + WET ROAD ATMOSPHERE ---
 
 func _setup_environment() -> void:
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	_sky_mat = ProceduralSkyMaterial.new()
-	_sky_mat.sky_top_color = Color(0.20, 0.48, 0.86)
-	_sky_mat.sky_horizon_color = Color(0.76, 0.85, 0.94)
-	_sky_mat.ground_bottom_color = Color(0.32, 0.42, 0.24)
-	_sky_mat.ground_horizon_color = Color(0.76, 0.85, 0.94)
+	_sky_mat.sky_top_color = Color(0.14, 0.19, 0.30)
+	_sky_mat.sky_horizon_color = Color(0.46, 0.44, 0.48)
+	_sky_mat.ground_bottom_color = Color(0.16, 0.18, 0.15)
+	_sky_mat.ground_horizon_color = Color(0.42, 0.42, 0.45)
 	sky.sky_material = _sky_mat
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	_env.ambient_light_energy = 0.72
+	_env.ambient_light_energy = 0.62
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	_env.fog_enabled = true
-	_env.fog_light_color = Color(0.76, 0.85, 0.94)
-	_env.fog_density = 0.0012
+	_env.fog_light_color = Color(0.44, 0.44, 0.48)
+	_env.fog_density = 0.0018
 
 	var world_env := WorldEnvironment.new()
 	world_env.environment = _env
 	add_child(world_env)
 
 	_sun = DirectionalLight3D.new()
-	_sun.rotation_degrees = Vector3(-46.0, -34.0, 0.0)
-	_sun.light_color = Color(1.0, 0.96, 0.88)
-	_sun.light_energy = 1.28
+	_sun.rotation_degrees = Vector3(-24.0, -38.0, 0.0)
+	_sun.light_color = Color(0.98, 0.78, 0.58)
+	_sun.light_energy = 0.92
 	_sun.shadow_enabled = true
-	_sun.directional_shadow_max_distance = 125.0
+	_sun.directional_shadow_max_distance = 130.0
 	add_child(_sun)
 
-func _update_golden_hour() -> void:
+func _update_moody_dusk_lighting() -> void:
 	var t: float = clampf(GameState.route_progress, 0.0, 1.0)
-	var sunset_t: float = smoothstep(0.35, 1.0, t)
-
-	var top_col: Color = Color(0.20, 0.48, 0.86).lerp(Color(0.16, 0.22, 0.48), sunset_t)
-	var hor_col: Color = Color(0.76, 0.85, 0.94).lerp(Color(0.98, 0.56, 0.30), sunset_t)
-	var sun_col: Color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.66, 0.36), sunset_t)
-
+	var sunset_t: float = smoothstep(0.25, 0.95, t)
+	var top_col: Color = Color(0.14, 0.19, 0.30).lerp(Color(0.08, 0.10, 0.22), sunset_t)
+	var hor_col: Color = Color(0.46, 0.44, 0.48).lerp(Color(0.76, 0.38, 0.24), sunset_t)
 	_sky_mat.sky_top_color = top_col
 	_sky_mat.sky_horizon_color = hor_col
 	_sky_mat.ground_horizon_color = hor_col
 	_env.fog_light_color = hor_col
-	_env.ambient_light_energy = lerpf(0.72, 0.58, sunset_t)
-
-	_sun.light_color = sun_col
-	_sun.light_energy = lerpf(1.28, 1.05, sunset_t)
-	_sun.rotation_degrees.x = lerpf(-46.0, -15.0, sunset_t)
-
+	_sun.light_color = Color(0.98, 0.78, 0.58).lerp(Color(1.0, 0.52, 0.26), sunset_t)
+	_sun.light_energy = lerpf(0.92, 0.68, sunset_t)
 	if _lamp_bulb_mat != null:
-		_lamp_bulb_mat.emission_enabled = sunset_t > 0.45
+		_lamp_bulb_mat.emission_enabled = true
+
+func _setup_rain_effect() -> void:
+	_rain_particles = CPUParticles3D.new()
+	_rain_particles.amount = 240
+	_rain_particles.lifetime = 0.75
+	_rain_particles.preprocess = 0.5
+	_rain_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_rain_particles.emission_box_extents = Vector3(26.0, 1.0, 34.0)
+	_rain_particles.direction = Vector3(0.06, -1.0, -0.04)
+	_rain_particles.spread = 4.0
+	_rain_particles.gravity = Vector3(0.0, -24.0, 0.0)
+	_rain_particles.initial_velocity_min = 12.0
+	_rain_particles.initial_velocity_max = 16.0
+
+	var drop_mesh := BoxMesh.new()
+	drop_mesh.size = Vector3(0.025, 0.55, 0.025)
+	var drop_mat := StandardMaterial3D.new()
+	drop_mat.albedo_color = Color(0.78, 0.86, 0.96, 0.42)
+	drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop_mesh.material = drop_mat
+	_rain_particles.mesh = drop_mesh
+	add_child(_rain_particles)
+
+func _update_rain_follow() -> void:
+	if _rain_particles == null:
+		return
+	var z: float = GameState.bus_pos_z
+	var y: float = RoadMath.get_elevation_y(z)
+	_rain_particles.global_position = Vector3(RoadMath.get_center_x(z + 8.0), y + 12.0, z + 8.0)
 
 func _make_noise_texture(freq: float, col_a: Color, col_b: Color) -> NoiseTexture2D:
 	var noise := FastNoiseLite.new()
@@ -137,392 +166,372 @@ func _make_noise_texture(freq: float, col_a: Color, col_b: Color) -> NoiseTextur
 	return tex
 
 func _setup_materials() -> void:
-	_plaster_noise = _make_noise_texture(0.12, Color(0.84, 0.82, 0.78), Color(1.0, 0.99, 0.96))
+	_plaster_noise = _make_noise_texture(0.16, Color(0.62, 0.58, 0.52), Color(0.92, 0.89, 0.84))
 
+	# Wet reflective Indian asphalt
 	_asphalt_mat = StandardMaterial3D.new()
-	_asphalt_mat.albedo_texture = _make_noise_texture(0.11, Color(0.12, 0.13, 0.15), Color(0.22, 0.23, 0.25))
-	_asphalt_mat.roughness = 0.86
+	_asphalt_mat.albedo_texture = _make_noise_texture(0.14, Color(0.07, 0.08, 0.10), Color(0.16, 0.17, 0.20))
+	_asphalt_mat.roughness = 0.28
+	_asphalt_mat.metallic = 0.32
 	_asphalt_mat.uv1_triplanar = true
 	_asphalt_mat.uv1_world_triplanar = true
 	_asphalt_mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
 
 	_bay_asphalt_mat = StandardMaterial3D.new()
-	_bay_asphalt_mat.albedo_texture = _make_noise_texture(0.09, Color(0.24, 0.25, 0.28), Color(0.33, 0.34, 0.37))
-	_bay_asphalt_mat.roughness = 0.82
+	_bay_asphalt_mat.albedo_texture = _make_noise_texture(0.12, Color(0.14, 0.15, 0.18), Color(0.24, 0.25, 0.28))
+	_bay_asphalt_mat.roughness = 0.38
+	_bay_asphalt_mat.metallic = 0.20
 	_bay_asphalt_mat.uv1_triplanar = true
 	_bay_asphalt_mat.uv1_world_triplanar = true
 
+	# Natural earthy Indian grass (no neon green!)
 	_grass_mat = StandardMaterial3D.new()
-	_grass_mat.albedo_texture = _make_noise_texture(0.035, Color(0.24, 0.42, 0.16), Color(0.44, 0.54, 0.24))
-	_grass_mat.roughness = 0.95
+	_grass_mat.albedo_texture = _make_noise_texture(0.04, Color(0.14, 0.22, 0.10), Color(0.26, 0.28, 0.15))
+	_grass_mat.roughness = 0.96
 	_grass_mat.uv1_triplanar = true
 	_grass_mat.uv1_world_triplanar = true
-	_grass_mat.uv1_scale = Vector3(0.07, 0.07, 0.07)
+	_grass_mat.uv1_scale = Vector3(0.08, 0.08, 0.08)
 
 	_footpath_mat = StandardMaterial3D.new()
-	_footpath_mat.albedo_texture = _make_noise_texture(0.14, Color(0.50, 0.48, 0.44), Color(0.64, 0.61, 0.56))
-	_footpath_mat.roughness = 0.86
+	_footpath_mat.albedo_texture = _make_noise_texture(0.18, Color(0.24, 0.23, 0.22), Color(0.36, 0.34, 0.32))
+	_footpath_mat.roughness = 0.78
 	_footpath_mat.uv1_triplanar = true
 	_footpath_mat.uv1_world_triplanar = true
 
-	_divider_yellow_mat = _mat(Color(0.96, 0.78, 0.10), 0.55)
-	_divider_black_mat = _mat(Color(0.12, 0.13, 0.15), 0.65)
-	_line_white_mat = _mat(Color(0.95, 0.95, 0.93), 0.50)
-	_line_yellow_mat = _mat(Color(0.96, 0.80, 0.14), 0.50)
+	# Exposed Indian red brick & rusted corrugated tin
+	_brick_mat = StandardMaterial3D.new()
+	_brick_mat.albedo_texture = _make_noise_texture(0.45, Color(0.46, 0.18, 0.12), Color(0.68, 0.30, 0.20))
+	_brick_mat.roughness = 0.90
+	_brick_mat.uv1_triplanar = true
+	_brick_mat.uv1_world_triplanar = true
+	_brick_mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
+
+	_tin_rust_mat = StandardMaterial3D.new()
+	_tin_rust_mat.albedo_texture = _make_noise_texture(0.38, Color(0.36, 0.16, 0.10), Color(0.54, 0.34, 0.24))
+	_tin_rust_mat.metallic = 0.45
+	_tin_rust_mat.roughness = 0.65
+	_tin_rust_mat.uv1_triplanar = true
+	_tin_rust_mat.uv1_world_triplanar = true
+
+	_divider_yellow_mat = _mat(Color(0.92, 0.72, 0.10), 0.45)
+	_divider_black_mat = _mat(Color(0.09, 0.10, 0.12), 0.55)
+	_line_white_mat = _mat(Color(0.88, 0.90, 0.92), 0.35)
+	_line_yellow_mat = _mat(Color(0.92, 0.75, 0.12), 0.35)
 
 	_window_glass_mat = StandardMaterial3D.new()
-	_window_glass_mat.albedo_color = Color(0.10, 0.24, 0.38)
-	_window_glass_mat.roughness = 0.10
-	_window_glass_mat.metallic = 0.62
+	_window_glass_mat.albedo_color = Color(0.08, 0.18, 0.28)
+	_window_glass_mat.roughness = 0.08
+	_window_glass_mat.metallic = 0.72
+	_window_glass_mat.emission = Color(1.0, 0.80, 0.42)
+	_window_glass_mat.emission_energy_multiplier = 0.42
+	_window_glass_mat.emission_enabled = true
 
-	_white_trim_mat = _mat(Color(0.94, 0.93, 0.90), 0.72)
-	_railing_mat = _mat(Color(0.18, 0.20, 0.24), 0.45, 0.62)
-	_tank_blue_mat = _mat(Color(0.08, 0.42, 0.84), 0.38)
+	_white_trim_mat = _mat(Color(0.76, 0.74, 0.70), 0.75)
+	_railing_mat = _mat(Color(0.14, 0.16, 0.19), 0.45, 0.65)
+	_tank_blue_mat = _mat(Color(0.07, 0.34, 0.68), 0.40)
 
 	_shutter_mat = StandardMaterial3D.new()
-	_shutter_mat.albedo_texture = _make_noise_texture(0.32, Color(0.24, 0.42, 0.56), Color(0.36, 0.54, 0.68))
-	_shutter_mat.metallic = 0.45
-	_shutter_mat.roughness = 0.45
+	_shutter_mat.albedo_texture = _make_noise_texture(0.35, Color(0.16, 0.28, 0.38), Color(0.28, 0.42, 0.52))
+	_shutter_mat.metallic = 0.52
+	_shutter_mat.roughness = 0.48
 
 	_concrete_mat = StandardMaterial3D.new()
-	_concrete_mat.albedo_texture = _make_noise_texture(0.10, Color(0.52, 0.53, 0.55), Color(0.66, 0.67, 0.68))
-	_concrete_mat.roughness = 0.88
+	_concrete_mat.albedo_texture = _make_noise_texture(0.12, Color(0.32, 0.33, 0.36), Color(0.46, 0.47, 0.50))
+	_concrete_mat.roughness = 0.82
 	_concrete_mat.uv1_triplanar = true
 	_concrete_mat.uv1_world_triplanar = true
 
+	_river_mat = StandardMaterial3D.new()
+	_river_mat.albedo_color = Color(0.06, 0.18, 0.24, 0.90)
+	_river_mat.roughness = 0.12
+	_river_mat.metallic = 0.55
+	_river_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
 	_lamp_bulb_mat = StandardMaterial3D.new()
-	_lamp_bulb_mat.albedo_color = Color(1.0, 0.92, 0.68)
-	_lamp_bulb_mat.emission = Color(1.0, 0.82, 0.42)
-	_lamp_bulb_mat.emission_energy_multiplier = 2.6
-	_lamp_bulb_mat.emission_enabled = false
+	_lamp_bulb_mat.albedo_color = Color(1.0, 0.90, 0.62)
+	_lamp_bulb_mat.emission = Color(1.0, 0.76, 0.34)
+	_lamp_bulb_mat.emission_energy_multiplier = 3.2
+	_lamp_bulb_mat.emission_enabled = true
 
-# --- 4-LANE HIGHWAY, DIVIDERS & HILLS ---
+# --- CURVED ROAD MESH + PHYSICS COLLISION + TERRAIN ---
 
-func _build_ground_and_road() -> void:
-	var road_body := StaticBody3D.new()
-	road_body.name = "RoadPhysics"
-	road_body.add_to_group("road")
-	add_child(road_body)
+func _build_curved_road_and_terrain() -> void:
+	# Base terrain slab
+	var terrain_body := StaticBody3D.new()
+	terrain_body.add_to_group("road")
+	add_child(terrain_body)
+	var tcol := CollisionShape3D.new()
+	var tbox := BoxShape3D.new()
+	tbox.size = Vector3(1400.0, 2.0, ROUTE_LENGTH + 900.0)
+	tcol.shape = tbox
+	tcol.position = Vector3(0.0, -1.05, ROUTE_LENGTH * 0.5)
+	terrain_body.add_child(tcol)
+	_box(self, Vector3(1400.0, 0.6, ROUTE_LENGTH + 900.0), Vector3(0.0, -0.35, ROUTE_LENGTH * 0.5), _grass_mat)
 
-	var ground_col := CollisionShape3D.new()
-	var gbox := BoxShape3D.new()
-	gbox.size = Vector3(420.0, 1.0, ROUTE_LENGTH + 450.0)
-	ground_col.shape = gbox
-	ground_col.position = Vector3(0.0, -0.5, ROUTE_LENGTH * 0.5)
-	road_body.add_child(ground_col)
+	# Build curved road segments with exact bridge elevation & physics mesh
+	var seg_len: float = 20.0
+	var z: float = -40.0
+	var road_faces := PackedVector3Array()
 
-	var terrain := _box(self, Vector3(820.0, 0.4, ROUTE_LENGTH + 720.0), Vector3(0.0, -0.22, ROUTE_LENGTH * 0.5), _grass_mat)
-	terrain.name = "Terrain"
+	while z < ROUTE_LENGTH + 40.0:
+		var z0: float = z
+		var z1: float = z + seg_len
+		var c0: Vector3 = Vector3(RoadMath.get_center_x(z0), RoadMath.get_elevation_y(z0), z0)
+		var c1: Vector3 = Vector3(RoadMath.get_center_x(z1), RoadMath.get_elevation_y(z1), z1)
+		var mid: Vector3 = (c0 + c1) * 0.5
+		var delta_v: Vector3 = c1 - c0
+		var yaw: float = atan2(delta_v.x, delta_v.z)
+		var pitch: float = -atan2(delta_v.y, sqrt(delta_v.x * delta_v.x + delta_v.z * delta_v.z))
+		var len_3d: float = delta_v.length() + 0.35
 
-	# 4-Lane Asphalt Road (21m wide)
-	_box(self, Vector3(ROAD_HALF_WIDTH * 2.0, 0.08, ROUTE_LENGTH + 120.0), Vector3(0.0, -0.02, ROUTE_LENGTH * 0.5), _asphalt_mat)
+		var seg_node := Node3D.new()
+		seg_node.position = mid
+		seg_node.rotation = Vector3(pitch, yaw, 0.0)
+		add_child(seg_node)
 
-	# Yellow edge lines
-	for side in [-1.0, 1.0]:
-		_box(self, Vector3(0.24, 0.03, ROUTE_LENGTH + 120.0), Vector3(side * (ROAD_HALF_WIDTH - 0.35), 0.025, ROUTE_LENGTH * 0.5), _line_yellow_mat)
+		var on_bridge: bool = (z0 >= RoadMath.BRIDGE_START_Z and z1 <= RoadMath.BRIDGE_END_Z)
+		_box(seg_node, Vector3(ROAD_HALF_WIDTH * 2.0, 0.36, len_3d), Vector3(0.0, -0.18, 0.0), _concrete_mat if on_bridge else _asphalt_mat)
+		_box(seg_node, Vector3(ROAD_HALF_WIDTH * 2.0 - 0.8, 0.04, len_3d), Vector3(0.0, 0.01, 0.0), _asphalt_mat)
 
-	# Continuous right footpath (-X)
-	_box(self, Vector3(4.2, 0.14, ROUTE_LENGTH + 120.0), Vector3(-(ROAD_HALF_WIDTH + 2.1), 0.02, ROUTE_LENGTH * 0.5), _footpath_mat)
+		# Edge yellow lines & center lane dashed marks
+		_box(seg_node, Vector3(0.24, 0.03, len_3d), Vector3(ROAD_HALF_WIDTH - 0.35, 0.035, 0.0), _line_yellow_mat)
+		_box(seg_node, Vector3(0.24, 0.03, len_3d), Vector3(-(ROAD_HALF_WIDTH - 0.35), 0.035, 0.0), _line_yellow_mat)
+		if int(z0 / seg_len) % 2 == 0:
+			_box(seg_node, Vector3(0.22, 0.03, len_3d * 0.45), Vector3(5.25, 0.035, 0.0), _line_white_mat)
+			_box(seg_node, Vector3(0.22, 0.03, len_3d * 0.45), Vector3(-5.25, 0.035, 0.0), _line_white_mat)
 
-	# Left footpath (+X) with clean openings at Petrol Pump, Dhaba, Repair Shop & ISBT bays
-	var left_fp_segments: Array = [
-		[-40.0, 742.0],
-		[818.0, 1182.0],
-		[1258.0, 1720.0],
-		[1780.0, 3150.0],
-		[3230.0, ROUTE_LENGTH + 60.0]
-	]
-	for seg in left_fp_segments:
-		var z0: float = float(seg[0])
-		var z1: float = float(seg[1])
-		_box(self, Vector3(4.2, 0.14, z1 - z0), Vector3(ROAD_HALF_WIDTH + 2.1, 0.02, (z0 + z1) * 0.5), _footpath_mat)
+		# Footpaths outside bridge
+		if not on_bridge:
+			_box(seg_node, Vector3(3.8, 0.16, len_3d), Vector3(-(ROAD_HALF_WIDTH + 1.9), 0.02, 0.0), _footpath_mat)
+			_box(seg_node, Vector3(3.8, 0.16, len_3d), Vector3(ROAD_HALF_WIDTH + 1.9, 0.02, 0.0), _footpath_mat)
+		else:
+			# Bridge concrete side parapets
+			_box(seg_node, Vector3(0.55, 1.15, len_3d), Vector3(ROAD_HALF_WIDTH + 0.1, 0.56, 0.0), _concrete_mat)
+			_box(seg_node, Vector3(0.55, 1.15, len_3d), Vector3(-(ROAD_HALF_WIDTH + 0.1), 0.56, 0.0), _concrete_mat)
 
-	# Black-Yellow Center Concrete Dividers (with real collision outside intersections!)
-	var div_body := StaticBody3D.new()
-	div_body.name = "DividerPhysics"
-	add_child(div_body)
+		# Center concrete divider (skip intersections & bridge gaps)
+		var near_light: bool = absf(z0 - 4520.0) < 26.0 or absf(z0 - 4960.0) < 26.0
+		if not near_light and z0 > 16.0 and z0 < ROUTE_LENGTH - 24.0:
+			var is_y: bool = int(z0 / seg_len) % 2 == 0
+			_box(seg_node, Vector3(0.76, 0.58, len_3d * 0.92), Vector3(0.0, 0.29, 0.0), _divider_yellow_mat if is_y else _divider_black_mat)
 
-	var div_spans: Array = [
-		[12.0, 2600.0],
-		[2640.0, 2940.0],
-		[2980.0, ROUTE_LENGTH - 20.0]
-	]
-	for sp in div_spans:
-		var dz0: float = float(sp[0])
-		var dz1: float = float(sp[1])
-		var dcol := CollisionShape3D.new()
-		var dbox := BoxShape3D.new()
-		dbox.size = Vector3(0.76, 0.58, dz1 - dz0)
-		dcol.shape = dbox
-		dcol.position = Vector3(0.0, 0.29, (dz0 + dz1) * 0.5)
-		div_body.add_child(dcol)
+		# Add top road quad faces for exact VehicleBody3D wheel physics on ramps & bridge
+		var xf := Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), mid)
+		var hw: float = ROAD_HALF_WIDTH + 2.5
+		var hl: float = len_3d * 0.52
+		var p0: Vector3 = xf * Vector3(-hw, 0.02, -hl)
+		var p1: Vector3 = xf * Vector3(hw, 0.02, -hl)
+		var p2: Vector3 = xf * Vector3(hw, 0.02, hl)
+		var p3: Vector3 = xf * Vector3(-hw, 0.02, hl)
+		road_faces.append_array([p0, p1, p2, p0, p2, p3])
 
-	var z: float = 12.0
-	var toggle: bool = false
-	while z < ROUTE_LENGTH - 16.0:
-		if absf(z - 2620.0) > 20.0 and absf(z - 2960.0) > 20.0:
-			_box(self, Vector3(0.76, 0.58, 5.6), Vector3(0.0, 0.29, z), _divider_yellow_mat if toggle else _divider_black_mat)
-			toggle = not toggle
-		z += 6.0
+		z += seg_len
 
-	# White dashed lane markers
-	var lz: float = 8.0
-	while lz < ROUTE_LENGTH:
-		for lx in [5.25, -5.25]:
-			_box(self, Vector3(0.24, 0.03, 4.6), Vector3(lx, 0.03, lz), _line_white_mat)
-		lz += 14.0
+	var road_mesh := ConcavePolygonShape3D.new()
+	road_mesh.set_faces(road_faces)
+	var rcol := CollisionShape3D.new()
+	rcol.shape = road_mesh
+	terrain_body.add_child(rcol)
 
-	# Invisible boundary guard walls far outside bays
-	for side in [-1.0, 1.0]:
-		var wall := StaticBody3D.new()
-		var wcol := CollisionShape3D.new()
-		var wbox := BoxShape3D.new()
-		wbox.size = Vector3(1.0, 6.0, ROUTE_LENGTH + 140.0)
-		wcol.shape = wbox
-		wcol.position = Vector3(side * 44.0, 3.0, ROUTE_LENGTH * 0.5)
-		wall.add_child(wcol)
-		add_child(wall)
+func _build_narmada_river_bridge() -> void:
+	var mid_z: float = (RoadMath.BRIDGE_DECK_START_Z + RoadMath.BRIDGE_DECK_END_Z) * 0.5
+	var center_x: float = RoadMath.get_center_x(mid_z)
 
-	var end_wall := StaticBody3D.new()
-	var ecol := CollisionShape3D.new()
-	var ebox := BoxShape3D.new()
-	ebox.size = Vector3(88.0, 6.0, 2.0)
-	ecol.shape = ebox
-	ecol.position = Vector3(0.0, 3.0, ROUTE_LENGTH + 20.0)
-	end_wall.add_child(ecol)
-	add_child(end_wall)
+	# River water sheet beneath the bridge
+	_box(self, Vector3(950.0, 0.2, 260.0), Vector3(center_x, -0.32, mid_z), _river_mat)
+
+	# Support piers under the bridge deck
+	var pz: float = RoadMath.BRIDGE_DECK_START_Z
+	while pz <= RoadMath.BRIDGE_DECK_END_Z:
+		var h: float = RoadMath.get_elevation_y(pz)
+		var rx: float = RoadMath.get_center_x(pz)
+		for side in [-8.2, 8.2]:
+			var wp: Vector3 = RoadMath.road_to_world(pz, side, 0.0)
+			_cyl(self, 1.05, 1.25, h + 0.6, Vector3(wp.x, h * 0.5 - 0.2, wp.z), _concrete_mat)
+		_box(self, Vector3(20.5, 0.9, 1.6), Vector3(rx, h - 0.6, pz), _concrete_mat)
+		pz += 40.0
+
+	_create_signboard("NARMADA BRIDGE • DHEERE CHALAYEIN", RoadMath.road_to_world(RoadMath.BRIDGE_START_Z - 15.0, 12.6, 4.2), Color(0.12, 0.34, 0.64))
 
 func _build_distant_hills() -> void:
-	var hill_mat := _mat(Color(0.30, 0.45, 0.25), 0.96)
-	var z: float = -100.0
-	while z <= ROUTE_LENGTH + 320.0:
+	var hill_mat := _mat(Color(0.18, 0.24, 0.18), 0.96)
+	var z: float = -120.0
+	while z <= ROUTE_LENGTH + 300.0:
+		var rx: float = RoadMath.get_center_x(z)
 		for side in [-1.0, 1.0]:
-			var rad: float = randf_range(58.0, 96.0)
-			var hgt: float = randf_range(24.0, 52.0)
+			var rad: float = randf_range(75.0, 130.0)
+			var hgt: float = randf_range(28.0, 58.0)
 			var hill := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = rad * 0.26
-			cm.bottom_radius = rad
-			cm.height = hgt
-			cm.radial_segments = 8
-			hill.mesh = cm
+			var sm := SphereMesh.new()
+			sm.radius = rad
+			sm.height = hgt * 1.4
+			hill.mesh = sm
 			hill.material_override = hill_mat
-			hill.position = Vector3(side * randf_range(145.0, 195.0), hgt * 0.44, z + randf_range(-25.0, 25.0))
+			hill.position = Vector3(rx + side * randf_range(160.0, 230.0), hgt * 0.24, z + randf_range(-30.0, 30.0))
 			add_child(hill)
-		z += 165.0
+		z += 220.0
 
-# --- ZONE 1: STARTING TOWN / PURANA KASBA (0m .. 420m) ---
+# --- ZONE 1: STARTING KASBA (0m .. 680m) ---
 
 func _build_start_town() -> void:
-	_create_signboard("SEHORE KASBA -> BHOPAL", Vector3(15.2, 4.2, 20.0), Color(0.92, 0.42, 0.08))
+	_create_signboard("SEHORE KASBA -> BHOPAL", RoadMath.road_to_world(28.0, 13.8, 4.2), Color(0.88, 0.40, 0.08))
 
-	# Formal Bus Stand A (z = 58)
-	_build_bus_stand_shelter(Vector3(13.6, 0.09, 58.0), "KASBA BUS STAND")
-	_create_stop_zone("bus_stand_a", "Kasba Bus Stand - Door Kholo, Sawari Khadi Hai!", Vector3(8.4, 1.5, 58.0), Vector3(6.8, 3.5, 16.0), false)
-	_spawn_stop_passengers("bus_stand_a", Vector3(12.3, 0.09, 58.0), ["student", "elder", "female", "villager"], true)
+	_build_bus_stand_shelter(RoadMath.road_to_world(82.0, 13.4, 0.12), "KASBA BUS STAND")
+	_create_stop_zone("bus_stand_a", "Kasba Bus Stand - Door Kholo, Sawari Khadi Hai!", RoadMath.road_to_world(82.0, 7.6, 1.5), Vector3(6.8, 3.5, 16.0), false)
+	_spawn_stop_passengers("bus_stand_a", 82.0, ["student", "elder", "female", "villager"], true)
 
-	var z: float = 105.0
+	var z: float = 140.0
 	var idx: int = 0
-	while z <= 410.0:
-		if absf(z - 220.0) > 26.0 and absf(z - 350.0) > 22.0:
-			_build_indian_house(Vector3(21.5, 0.0, z), -1.0, idx, true)
-		_build_indian_house(Vector3(-21.5, 0.0, z + 10.0), 1.0, idx + 3, true)
-		_build_street_lamp(Vector3(13.8, 0.0, z - 12.0), -1.0)
-		_build_street_lamp(Vector3(-13.8, 0.0, z - 12.0), 1.0)
+	while z <= 650.0:
+		if absf(z - 320.0) > 30.0 and absf(z - 520.0) > 25.0:
+			_build_indian_house(RoadMath.road_to_world(z, 21.5, 0.0), RoadMath.get_road_yaw(z), -1.0, idx, true)
+		_build_indian_house(RoadMath.road_to_world(z + 12.0, -21.5, 0.0), RoadMath.get_road_yaw(z + 12.0), 1.0, idx + 3, true)
+		_build_street_lamp(RoadMath.road_to_world(z - 14.0, 13.2, 0.0), -1.0)
+		_build_street_lamp(RoadMath.road_to_world(z - 14.0, -13.2, 0.0), 1.0)
+		# Dense tin-tapri chai/paan stalls along roadside
+		if idx % 2 == 0:
+			_build_tin_tapri(RoadMath.road_to_world(z + 18.0, 15.8, 0.12), RoadMath.get_road_yaw(z + 18.0), idx)
 		idx += 1
-		z += 44.0
+		z += 48.0
 
-	_build_indian_mandir(Vector3(21.5, 0.0, 220.0))
+	_build_indian_mandir(RoadMath.road_to_world(320.0, 22.0, 0.0))
 
-	# Roadside pickup outside shops (NO formal bus shelter — waving passenger on road edge!)
-	_build_tea_stall(Vector3(16.2, 0.09, 350.0))
-	_create_stop_zone("pickup_kasba", "Chai Dukaan Stop - Sawari Haath Hila Rahi Hai!", Vector3(8.4, 1.5, 350.0), Vector3(6.8, 3.5, 16.0), false)
-	_spawn_stop_passengers("pickup_kasba", Vector3(12.2, 0.09, 350.0), ["office", "villager", "student"], true)
+	_build_tea_stall(RoadMath.road_to_world(520.0, 16.2, 0.12), RoadMath.get_road_yaw(520.0))
+	_create_stop_zone("pickup_kasba", "Chai Tapri Stop - Sawari Haath Hila Rahi Hai!", RoadMath.road_to_world(520.0, 7.6, 1.5), Vector3(6.8, 3.5, 16.0), false)
+	_spawn_stop_passengers("pickup_kasba", 520.0, ["office", "villager", "student"], true)
 
-# --- ZONE 2: OPEN NH-44 HIGHWAY (430m .. 1900m — ZERO RED LIGHTS) ---
+# --- ZONE 2: CURVED NH-44 HIGHWAY + PETROL PUMP + ALIVE DHABA (700m .. 2380m) ---
 
 func _build_nh44_highway() -> void:
-	_create_signboard("NH-44 HIGHWAY -> BHOPAL 2.8 KM", Vector3(15.2, 4.2, 460.0), Color(0.10, 0.48, 0.22))
+	_create_signboard("NH-44 CURVED HIGHWAY", RoadMath.road_to_world(710.0, 13.8, 4.2), Color(0.10, 0.44, 0.22))
 
-	var z: float = 500.0
-	var step_i: int = 0
-	while z <= 1880.0:
-		var skip_left: bool = (absf(z - 780.0) < 52.0) or (absf(z - 1220.0) < 52.0) or (absf(z - 1520.0) < 26.0) or (absf(z - 1750.0) < 42.0)
-		if not skip_left:
-			_build_neem_tree(Vector3(18.0 + randf_range(0.0, 6.5), 0.0, z), randf_range(0.95, 1.48))
-			if step_i % 2 == 0:
-				_build_bush_cluster(Vector3(15.8, 0.0, z + 11.0))
-			if step_i % 3 == 0:
-				_build_electric_pole(Vector3(15.2, 0.0, z - 8.0))
-			if step_i % 4 == 0:
-				var km_val: int = maxi(1, int((ROUTE_LENGTH - z) / 250.0))
-				_build_milestone_stone(Vector3(14.6, 0.09, z + 5.0), km_val)
+	var z: float = 740.0
+	var i: int = 0
+	while z <= 2360.0:
+		var skip_l: bool = absf(z - 1080.0) < 55.0 or absf(z - 1560.0) < 62.0 or absf(z - 1960.0) < 28.0 or absf(z - 2200.0) < 42.0
+		if not skip_l:
+			_build_neem_tree(RoadMath.road_to_world(z, 19.5 + randf_range(0.0, 5.0), 0.0), randf_range(0.95, 1.45))
+			if i % 3 == 0:
+				_build_tin_tapri(RoadMath.road_to_world(z + 14.0, 15.6, 0.12), RoadMath.get_road_yaw(z + 14.0), i)
+			if i % 4 == 0:
+				_build_milestone_stone(RoadMath.road_to_world(z + 6.0, 13.5, 0.12), maxi(1, int((ROUTE_LENGTH - z) / 350.0)))
+		_build_neem_tree(RoadMath.road_to_world(z + 16.0, -19.5 - randf_range(0.0, 6.0), 0.0), randf_range(0.95, 1.45))
+		i += 1
+		z += 42.0
 
-		_build_neem_tree(Vector3(-18.0 - randf_range(0.0, 7.5), 0.0, z + 16.0), randf_range(0.95, 1.50))
-		if step_i % 2 == 1:
-			_build_bush_cluster(Vector3(-15.8, 0.0, z + 4.0))
-		step_i += 1
-		z += 38.0
+	# HP Petrol Pump (z = 1080)
+	_box(self, Vector3(19.0, 0.12, 74.0), RoadMath.road_to_world(1080.0, 19.5, 0.06), _bay_asphalt_mat)
+	_build_hp_petrol_pump(RoadMath.road_to_world(1080.0, 23.0, 0.12), RoadMath.get_road_yaw(1080.0))
+	_create_stop_zone("petrol_pump", "HP Petrol Pump - Diesel Bharne ke liye Fuel Icon dabao", RoadMath.road_to_world(1080.0, 15.0, 1.5), Vector3(6.4, 4.0, 16.0), true)
 
-	# --- 1. DRIVE-THROUGH HP PETROL PUMP (z = 780) ---
-	_box(self, Vector3(20.0, 0.08, 76.0), Vector3(20.5, 0.04, 780.0), _bay_asphalt_mat)
-	_box(self, Vector3(0.36, 0.02, 10.0), Vector3(15.8, 0.09, 750.0), _line_yellow_mat)
-	_box(self, Vector3(0.36, 0.02, 10.0), Vector3(15.8, 0.09, 810.0), _line_yellow_mat)
-	_build_hp_petrol_pump(Vector3(23.5, 0.08, 780.0))
-	_create_signboard("HP PETROL PUMP -> DRIVE IN", Vector3(15.6, 4.5, 742.0), Color(0.08, 0.24, 0.66))
-	_create_stop_zone("petrol_pump", "HP Petrol Pump - Diesel Bharne ke liye Fuel Icon dabao", Vector3(15.8, 1.5, 780.0), Vector3(6.4, 4.0, 16.0), true)
+	_build_speed_breaker(1495.0)
 
-	# Speed breaker before Desi Dhaba
-	_build_speed_breaker(1168.0)
+	# ALIVE DESI DHABA (z = 1560) — parked truck + roadways bus + alive NPCs!
+	_box(self, Vector3(22.0, 0.12, 86.0), RoadMath.road_to_world(1560.0, 20.0, 0.06), _bay_asphalt_mat)
+	_build_alive_desi_dhaba(1560.0)
+	_create_stop_zone("dhaba", "Apna Desi Dhaba - Chai Break ke liye Door Kholo", RoadMath.road_to_world(1560.0, 14.4, 1.5), Vector3(7.6, 4.0, 20.0), true)
 
-	# --- 2. APNA DESI DHABA (z = 1220) ---
-	_box(self, Vector3(20.0, 0.08, 76.0), Vector3(20.5, 0.04, 1220.0), _bay_asphalt_mat)
-	_build_desi_dhaba(Vector3(26.0, 0.08, 1220.0))
-	_create_signboard("APNA DESI DHABA - CHAI BREAK", Vector3(15.6, 4.4, 1184.0), Color(0.86, 0.34, 0.08))
-	_create_stop_zone("dhaba", "Desi Dhaba - Chai Break ke liye Door Kholo", Vector3(14.8, 1.5, 1220.0), Vector3(7.6, 4.0, 20.0), true)
+	# Roadside pickup (z = 1960)
+	_build_tea_stall(RoadMath.road_to_world(1960.0, 16.2, 0.12), RoadMath.get_road_yaw(1960.0))
+	_create_stop_zone("pickup_highway", "Highway Kinare Sawari Khadi Hai!", RoadMath.road_to_world(1960.0, 7.6, 1.5), Vector3(6.8, 3.5, 16.0), false)
+	_spawn_stop_passengers("pickup_highway", 1960.0, ["elder", "female", "villager"], true)
 
-	# --- 3. HIGHWAY ROADSIDE TEA STALL PICKUP (z = 1520, no formal bus stand!) ---
-	_build_tea_stall(Vector3(16.2, 0.09, 1520.0))
-	_create_stop_zone("pickup_highway", "Highway Kinare Sawari Khadi Hai!", Vector3(8.4, 1.5, 1520.0), Vector3(6.8, 3.5, 16.0), false)
-	_spawn_stop_passengers("pickup_highway", Vector3(12.2, 0.09, 1520.0), ["elder", "female", "villager"], true)
+	# Repair Shop (z = 2200)
+	_build_repair_shop(RoadMath.road_to_world(2200.0, 23.5, 0.12), RoadMath.get_road_yaw(2200.0))
+	_create_stop_zone("repair_shop", "Mechanic Repair Shop - Bus Repair", RoadMath.road_to_world(2200.0, 14.8, 1.5), Vector3(7.5, 4.0, 18.0), true)
 
-	# --- 4. HIGHWAY MECHANIC & REPAIR SHOP (z = 1750) ---
-	_box(self, Vector3(19.0, 0.08, 60.0), Vector3(20.0, 0.04, 1750.0), _bay_asphalt_mat)
-	_build_repair_shop(Vector3(24.0, 0.08, 1750.0))
-	_create_stop_zone("repair_shop", "Mechanic Repair Shop - Bus Repair", Vector3(15.2, 1.5, 1750.0), Vector3(7.5, 4.0, 18.0), true)
-
-# --- ZONE 3: GRADUAL BHOPAL OUTSKIRTS (1920m .. 2480m) ---
+# --- ZONE 3: BHOPAL OUTSKIRTS (2940m .. 4320m) ---
 
 func _build_bhopal_outskirts() -> void:
-	_create_signboard("BHOPAL CITY LIMITS • DHEERE CHALAYEIN", Vector3(15.2, 4.3, 1920.0), Color(0.14, 0.38, 0.72))
+	_create_signboard("BHOPAL OUTSKIRTS • MARKET ZONE", RoadMath.road_to_world(2950.0, 13.8, 4.2), Color(0.14, 0.34, 0.64))
 
-	var z: float = 1965.0
+	var z: float = 3010.0
 	var idx: int = 0
-	while z <= 2440.0:
-		if absf(z - 2180.0) > 24.0:
-			if idx % 3 == 0:
-				_build_auto_mechanic_shop(Vector3(21.5, 0.0, z), -1.0, idx)
+	while z <= 4300.0:
+		if absf(z - 3620.0) > 28.0:
+			var yaw: float = RoadMath.get_road_yaw(z)
+			if idx % 2 == 0:
+				_build_auto_mechanic_shop(RoadMath.road_to_world(z, 21.5, 0.0), yaw, -1.0, idx)
 			else:
-				_build_indian_house(Vector3(22.0, 0.0, z), -1.0, idx, true)
+				_build_indian_house(RoadMath.road_to_world(z, 22.0, 0.0), yaw, -1.0, idx, true)
+			_build_tin_tapri(RoadMath.road_to_world(z - 16.0, 15.8, 0.12), yaw, idx + 1)
 
-		if idx % 3 == 1:
-			_build_auto_mechanic_shop(Vector3(-21.5, 0.0, z + 10.0), 1.0, idx + 1)
-		else:
-			_build_indian_house(Vector3(-22.0, 0.0, z + 10.0), 1.0, idx + 2, true)
-
-		_build_street_lamp(Vector3(13.8, 0.0, z - 12.0), -1.0)
-		_build_street_lamp(Vector3(-13.8, 0.0, z - 12.0), 1.0)
+		var yaw_r: float = RoadMath.get_road_yaw(z + 12.0)
+		_build_indian_house(RoadMath.road_to_world(z + 12.0, -22.0, 0.0), yaw_r, 1.0, idx + 2, true)
+		_build_street_lamp(RoadMath.road_to_world(z - 14.0, 13.2, 0.0), -1.0)
+		_build_street_lamp(RoadMath.road_to_world(z - 14.0, -13.2, 0.0), 1.0)
 		idx += 1
-		z += 48.0
+		z += 52.0
 
-	# Street-food Panipuri Thelas with standing customers!
-	_build_panipuri_thela(Vector3(15.2, 0.09, 2035.0), -1.0)
-	_build_panipuri_thela(Vector3(15.2, 0.09, 2170.0), -1.0)
-	_build_auto_mechanic_shop(Vector3(22.2, 0.0, 2185.0), -1.0, 7)
+	_build_panipuri_thela(RoadMath.road_to_world(3612.0, 15.4, 0.12), RoadMath.get_road_yaw(3612.0), -1.0)
+	_create_stop_zone("pickup_outskirts", "Outskirts Market - Panipuri Thele ke Paas Sawari!", RoadMath.road_to_world(3620.0, 7.6, 1.5), Vector3(6.8, 3.5, 16.0), false)
+	_spawn_stop_passengers("pickup_outskirts", 3620.0, ["student", "female", "office", "elder"], true)
 
-	# Outskirts Roadside Pickup right outside Mechanic & Panipuri Thela (no shelter, waving!)
-	_create_stop_zone("pickup_outskirts", "Outskirts Market - Panipuri Thele ke Paas Sawari!", Vector3(8.4, 1.5, 2180.0), Vector3(6.8, 3.5, 16.0), false)
-	_spawn_stop_passengers("pickup_outskirts", Vector3(12.2, 0.09, 2180.0), ["student", "female", "office", "elder"], true)
+	_build_speed_breaker(4360.0)
 
-	# Speed Breaker at Main City Entrance
-	_build_speed_breaker(2460.0)
-
-# --- ZONE 4: MAIN BHOPAL CITY, FLYOVER BRIDGE & ISBT TERMINAL (2500m .. 3220m) ---
+# --- ZONE 4: MAIN BHOPAL CITY + FLYOVER + ISBT (4420m .. 5460m) ---
 
 func _build_main_bhopal_city() -> void:
-	_create_signboard("WELCOME TO BHOPAL MAIN CITY", Vector3(15.2, 4.4, 2505.0), Color(0.10, 0.34, 0.76))
+	_create_signboard("WELCOME TO BHOPAL MAIN CITY", RoadMath.road_to_world(4430.0, 13.8, 4.4), Color(0.10, 0.30, 0.68))
+	_build_3d_flyover_bridge(4740.0)
 
-	# 3D Elevated Flyover Bridge crossing overhead at z = 2780!
-	_build_3d_flyover_bridge(2780.0)
-
-	var z: float = 2545.0
+	var z: float = 4560.0
 	var idx: int = 0
-	while z <= 3130.0:
-		var near_special: bool = (absf(z - 2620.0) < 26.0) or (absf(z - 2780.0) < 40.0) or (absf(z - 2890.0) < 24.0) or (absf(z - 2960.0) < 26.0)
+	while z <= 5340.0:
+		var near_special: bool = absf(z - 4740.0) < 42.0 or absf(z - 4860.0) < 25.0 or absf(z - 4960.0) < 28.0
 		if not near_special:
-			if idx % 3 == 0:
-				_build_shopping_mall(Vector3(24.5, 0.0, z), -1.0, idx)
-				_build_detailed_apartment(Vector3(-23.5, 0.0, z), 1.0, idx + 1)
+			var yaw: float = RoadMath.get_road_yaw(z)
+			if idx % 2 == 0:
+				_build_shopping_mall(RoadMath.road_to_world(z, 24.5, 0.0), yaw, -1.0, idx)
+				_build_detailed_apartment(RoadMath.road_to_world(z, -23.5, 0.0), yaw, 1.0, idx + 1)
 			else:
-				_build_detailed_apartment(Vector3(23.5, 0.0, z), -1.0, idx)
-				_build_shopping_mall(Vector3(-24.5, 0.0, z), 1.0, idx + 2)
-			_build_street_lamp(Vector3(13.8, 0.0, z - 14.0), -1.0)
-			_build_street_lamp(Vector3(-13.8, 0.0, z - 14.0), 1.0)
+				_build_detailed_apartment(RoadMath.road_to_world(z, 23.5, 0.0), yaw, -1.0, idx)
+				_build_shopping_mall(RoadMath.road_to_world(z, -24.5, 0.0), yaw, 1.0, idx + 2)
+			_build_street_lamp(RoadMath.road_to_world(z - 14.0, 13.2, 0.0), -1.0)
+			_build_street_lamp(RoadMath.road_to_world(z - 14.0, -13.2, 0.0), 1.0)
 		idx += 1
-		z += 48.0
+		z += 52.0
 
-	# City Bus Stop right after the Flyover (z = 2890)
-	_build_bus_stand_shelter(Vector3(13.6, 0.09, 2890.0), "MP NAGAR STOP")
-	_create_stop_zone("pickup_city", "MP Nagar Stop - City Passengers Khade Hain", Vector3(8.4, 1.5, 2890.0), Vector3(6.8, 3.5, 16.0), false)
-	_spawn_stop_passengers("pickup_city", Vector3(12.3, 0.09, 2890.0), ["office", "student", "female", "elder"], true)
+	_build_bus_stand_shelter(RoadMath.road_to_world(4860.0, 13.4, 0.12), "MP NAGAR STOP")
+	_create_stop_zone("pickup_city", "MP Nagar Stop - City Passengers Khade Hain", RoadMath.road_to_world(4860.0, 7.6, 1.5), Vector3(6.8, 3.5, 16.0), false)
+	_spawn_stop_passengers("pickup_city", 4860.0, ["office", "student", "female", "elder"], true)
 
-	# Final Destination: Bhopal ISBT Terminal (z = 3190)
-	_box(self, Vector3(18.0, 0.08, 56.0), Vector3(19.5, 0.04, 3190.0), _bay_asphalt_mat)
-	_build_modern_terminal(Vector3(23.5, 0.08, 3190.0))
-	_create_signboard("BHOPAL ISBT TERMINAL - STOP HERE", Vector3(15.2, 4.7, 3160.0), Color(0.10, 0.58, 0.28))
-	_create_stop_zone("city_b_terminal", "Bhopal ISBT Terminal - Door Khol kar Trip Complete Karo!", Vector3(13.5, 1.5, 3190.0), Vector3(8.5, 4.0, 20.0), true)
+	_build_modern_terminal(RoadMath.road_to_world(5420.0, 23.5, 0.12), RoadMath.get_road_yaw(5420.0))
+	_create_stop_zone("city_b_terminal", "Bhopal ISBT Terminal - Door Khol kar Trip Complete Karo!", RoadMath.road_to_world(5420.0, 13.5, 1.5), Vector3(8.5, 4.0, 20.0), true)
 
-# --- 3D FLYOVER BRIDGE WITH LIVE OVERHEAD TRAFFIC ---
+# --- 3D FLYOVER BRIDGE ---
 
 func _build_3d_flyover_bridge(z_center: float) -> void:
 	var bridge := Node3D.new()
-	bridge.position = Vector3(0.0, 0.0, z_center)
+	bridge.transform = RoadMath.get_road_transform(z_center)
 	add_child(bridge)
 
 	var deck_y: float = 7.4
 	var bridge_w: float = 13.0
-	var span_len: float = 96.0
-
-	# Main elevated deck crossing over our 4-lane road
-	_box(bridge, Vector3(span_len, 0.95, bridge_w), Vector3(0.0, deck_y, 0.0), _concrete_mat)
-	_box(bridge, Vector3(span_len, 0.08, bridge_w - 1.2), Vector3(0.0, deck_y + 0.50, 0.0), _asphalt_mat)
-	# Bridge center yellow stripe & side concrete parapets
-	_box(bridge, Vector3(span_len, 0.04, 0.24), Vector3(0.0, deck_y + 0.55, 0.0), _line_yellow_mat)
+	_box(bridge, Vector3(96.0, 0.95, bridge_w), Vector3(0.0, deck_y, 0.0), _concrete_mat)
+	_box(bridge, Vector3(96.0, 0.08, bridge_w - 1.2), Vector3(0.0, deck_y + 0.50, 0.0), _asphalt_mat)
 	for sz in [-bridge_w * 0.5 + 0.3, bridge_w * 0.5 - 0.3]:
-		_box(bridge, Vector3(span_len, 1.05, 0.45), Vector3(0.0, deck_y + 0.98, sz), _white_trim_mat)
+		_box(bridge, Vector3(96.0, 1.05, 0.45), Vector3(0.0, deck_y + 0.98, sz), _white_trim_mat)
 
-	# Sloped approach ramps on far left (+X) and far right (-X)
-	for side in [-1.0, 1.0]:
-		var ramp := _box(bridge, Vector3(44.0, 0.90, bridge_w), Vector3(side * 68.5, deck_y * 0.5, 0.0), _concrete_mat)
-		ramp.rotation_degrees.z = -9.6 * side
-
-	# Sturdy Concrete Piers with Physics Colliders placed safely outside road edges
 	var pier_body := StaticBody3D.new()
 	bridge.add_child(pier_body)
-	for px in [-14.2, 14.2, -36.0, 36.0]:
+	for px in [-14.2, 14.2]:
 		for pz in [-4.0, 4.0]:
-			var pier := _cyl(bridge, 0.85, 0.98, deck_y, Vector3(px, deck_y * 0.5, pz), _concrete_mat)
-			pier.name = "Pier"
+			_cyl(bridge, 0.85, 0.98, deck_y, Vector3(px, deck_y * 0.5, pz), _concrete_mat)
 			var col := CollisionShape3D.new()
 			var cbox := BoxShape3D.new()
 			cbox.size = Vector3(1.8, deck_y, 1.8)
 			col.shape = cbox
 			col.position = Vector3(px, deck_y * 0.5, pz)
 			pier_body.add_child(col)
-		# Cross cap beam
-		_box(bridge, Vector3(2.2, 0.85, bridge_w - 0.8), Vector3(px, deck_y - 0.72, 0.0), _concrete_mat)
 
-	# Overhead Welcome Board on the Flyover facing oncoming player bus!
-	var board_mat := _mat(Color(0.08, 0.42, 0.22), 0.5)
-	_box(bridge, Vector3(11.5, 1.8, 0.18), Vector3(0.0, deck_y + 0.95, -bridge_w * 0.5 - 0.12), board_mat)
-	var flbl := Label3D.new()
-	flbl.text = "BHOPAL RING ROAD FLYOVER  •  NH-44"
-	flbl.font_size = 46
-	flbl.outline_size = 8
-	flbl.modulate = Color(1.0, 1.0, 1.0)
-	flbl.position = Vector3(0.0, deck_y + 0.95, -bridge_w * 0.5 - 0.24)
-	flbl.rotation_degrees.y = 180.0
-	bridge.add_child(flbl)
-
-	# 4 Animated Overhead Cars cruising across the flyover
-	var fcols: Array[Color] = [Color(0.86, 0.18, 0.16), Color(0.94, 0.94, 0.96), Color(0.14, 0.42, 0.82), Color(0.92, 0.68, 0.12)]
+	var fcols: Array[Color] = [Color(0.86, 0.18, 0.16), Color(0.92, 0.92, 0.94), Color(0.14, 0.42, 0.82), Color(0.90, 0.66, 0.12)]
 	for i in range(4):
 		var dir_x: float = 1.0 if i % 2 == 0 else -1.0
 		var car := Node3D.new()
-		var cmat := _mat(fcols[i], 0.3, 0.3)
-		_box(car, Vector3(4.2, 0.75, 1.8), Vector3(0.0, 0.58, 0.0), cmat)
+		_box(car, Vector3(4.2, 0.75, 1.8), Vector3(0.0, 0.58, 0.0), _mat(fcols[i], 0.3, 0.3))
 		_box(car, Vector3(2.2, 0.62, 1.56), Vector3(-0.2, 1.20, 0.0), _window_glass_mat)
-		car.position = Vector3(randf_range(-42.0, 42.0), deck_y + 0.55, 2.8 if dir_x > 0.0 else -2.8)
+		car.position = Vector3(randf_range(-40.0, 40.0), deck_y + 0.55, 2.8 if dir_x > 0.0 else -2.8)
 		bridge.add_child(car)
 		_flyover_cars.append({"node": car, "dir": dir_x, "speed": randf_range(12.0, 18.0)})
 
@@ -536,455 +545,255 @@ func _update_flyover_cars(delta: float) -> void:
 		elif dir < 0.0 and n.position.x < -46.0:
 			n.position.x = 46.0
 
-# --- LANDMARK BUILDINGS: HP PETROL PUMP, DHABA, PANIPURI THELA, SHOPS, HOUSES ---
+# --- ALIVE DESI DHABA (PARKED BUS + TRUCK + ACTIVE PEOPLE) ---
 
-func _build_hp_petrol_pump(pos: Vector3) -> void:
-	var pump := Node3D.new()
-	pump.position = pos
-	add_child(pump)
-
-	var hp_blue := _mat(Color(0.06, 0.24, 0.64), 0.35, 0.2)
-	var hp_red := _mat(Color(0.86, 0.14, 0.16), 0.35, 0.15)
-	var metal := _mat(Color(0.24, 0.26, 0.30), 0.5, 0.5)
-
-	# Large Drive-Through Canopy (extends over x = 15.8 drive lane!)
-	_box(pump, Vector3(13.5, 0.65, 19.0), Vector3(-2.8, 5.8, 0.0), _white_trim_mat)
-	_box(pump, Vector3(13.7, 0.42, 19.2), Vector3(-2.8, 6.28, 0.0), hp_blue)
-	_box(pump, Vector3(13.75, 0.18, 19.25), Vector3(-2.8, 6.0, 0.0), hp_red)
-
-	var hp_lbl := Label3D.new()
-	hp_lbl.text = "HP DIESEL  •  HINDUSTAN PETROLEUM"
-	hp_lbl.font_size = 42
-	hp_lbl.outline_size = 6
-	hp_lbl.modulate = Color.WHITE
-	hp_lbl.position = Vector3(-9.72, 6.22, 0.0)
-	hp_lbl.rotation_degrees.y = -90.0
-	pump.add_child(hp_lbl)
-
-	# Canopy Pillars placed at x = 0 (world x = 23.5) so x = 15.8 drive lane is 100% open!
-	for pz in [-6.5, 6.5]:
-		_box(pump, Vector3(0.55, 5.6, 0.55), Vector3(0.0, 2.8, pz), hp_blue)
-		_box(pump, Vector3(0.55, 5.6, 0.55), Vector3(3.4, 2.8, pz), hp_blue)
-
-	# Fuel Dispenser Island + 2 Diesel Pumps
-	_box(pump, Vector3(1.6, 0.24, 15.0), Vector3(-0.2, 0.12, 0.0), _concrete_mat)
-	for dz in [-3.2, 3.2]:
-		_box(pump, Vector3(0.85, 1.95, 1.05), Vector3(-0.2, 1.15, dz), hp_red)
-		_box(pump, Vector3(0.90, 0.48, 0.72), Vector3(-0.2, 1.65, dz), _mat(Color(0.10, 0.14, 0.18), 0.3))
-		_box(pump, Vector3(0.12, 0.75, 0.12), Vector3(-0.70, 1.35, dz + 0.35), metal)
-
-	# Back Office Building
-	_box(pump, Vector3(4.5, 4.2, 13.0), Vector3(4.2, 2.1, 0.0), _white_trim_mat)
-	_box(pump, Vector3(0.15, 1.8, 6.0), Vector3(1.9, 2.1, 0.0), _window_glass_mat)
-
-func _build_desi_dhaba(pos: Vector3) -> void:
+func _build_alive_desi_dhaba(z_center: float) -> void:
 	var dh := Node3D.new()
-	dh.position = pos
+	dh.transform = RoadMath.get_road_transform(z_center)
+	dh.position += dh.transform.basis.x * 26.0
 	add_child(dh)
 
-	var wall_mat := _plaster_mat(Color(0.92, 0.76, 0.34))
-	var tin_mat := _mat(Color(0.68, 0.22, 0.14), 0.55, 0.35)
-	var wood_mat := _mat(Color(0.52, 0.32, 0.16), 0.85)
-	var chair_mat := _mat(Color(0.16, 0.62, 0.72), 0.6)
+	var wall_m := _brick_mat
+	var chair_m := _mat(Color(0.16, 0.56, 0.66), 0.6)
+	var wood_m := _mat(Color(0.45, 0.26, 0.12), 0.85)
 
-	# Main Dhaba Kitchen Hall
-	_box(dh, Vector3(6.0, 4.2, 18.0), Vector3(1.8, 2.1, 0.0), wall_mat)
-	# Sloped Tin Verandah Roof
-	var tin := _box(dh, Vector3(7.2, 0.18, 19.5), Vector3(-4.2, 3.65, 0.0), tin_mat)
+	_box(dh, Vector3(6.4, 4.2, 22.0), Vector3(2.0, 2.1, 0.0), wall_m)
+	var tin := _box(dh, Vector3(7.6, 0.18, 23.5), Vector3(-4.4, 3.65, 0.0), _tin_rust_mat)
 	tin.rotation_degrees.z = 8.0
-	for pz in [-8.5, -2.8, 2.8, 8.5]:
-		_cyl(dh, 0.10, 0.12, 3.4, Vector3(-7.2, 1.7, pz), _railing_mat)
+	for pz in [-10.0, -3.5, 3.5, 10.0]:
+		_cyl(dh, 0.10, 0.12, 3.4, Vector3(-7.6, 1.7, pz), _railing_mat)
 
-	# Big Hindi-style Dhaba Signboard on Roof
-	_box(dh, Vector3(0.24, 1.5, 10.5), Vector3(-1.3, 4.9, 0.0), _mat(Color(0.14, 0.12, 0.24), 0.5))
 	var dlbl := Label3D.new()
-	dlbl.text = "APNA DESI DHABA  •  CHAI & PARATHA"
+	dlbl.text = "APNA DESI DHABA  •  CHAI & DAL BAATI"
 	dlbl.font_size = 44
 	dlbl.outline_size = 6
 	dlbl.modulate = Color(1.0, 0.84, 0.18)
-	dlbl.position = Vector3(-1.46, 4.9, 0.0)
+	dlbl.position = Vector3(-1.3, 4.9, 0.0)
 	dlbl.rotation_degrees.y = -90.0
 	dh.add_child(dlbl)
 
-	# Cash Counter + Tandoor
-	_box(dh, Vector3(1.2, 1.15, 3.4), Vector3(-2.0, 0.58, -5.5), _white_trim_mat)
-	_cyl(dh, 0.65, 0.75, 1.05, Vector3(-2.0, 0.52, 5.5), _mat(Color(0.66, 0.34, 0.20), 0.9))
-
-	# Charpais & Tables where disembarked passengers walk to!
 	_dhaba_spots.clear()
-	for i in range(4):
-		var oz: float = -6.0 + float(i) * 4.0
-		# Charpai / Cot
-		_box(dh, Vector3(1.15, 0.42, 2.0), Vector3(-5.2, 0.24, oz), wood_mat)
-		# Round Plastic Table + 2 Chairs
-		_cyl(dh, 0.55, 0.55, 0.08, Vector3(-7.6, 0.72, oz), _white_trim_mat)
-		_cyl(dh, 0.08, 0.12, 0.72, Vector3(-7.6, 0.36, oz), _white_trim_mat)
-		_box(dh, Vector3(0.45, 0.48, 0.45), Vector3(-7.6, 0.24, oz + 0.78), chair_mat)
-		_dhaba_spots.append(pos + Vector3(-8.4, 0.09, oz))
-		_dhaba_spots.append(pos + Vector3(-6.2, 0.09, oz + 0.9))
+	for i in range(5):
+		var oz: float = -8.0 + float(i) * 4.0
+		_box(dh, Vector3(1.15, 0.42, 2.0), Vector3(-5.4, 0.24, oz), wood_m)
+		_cyl(dh, 0.55, 0.55, 0.08, Vector3(-8.0, 0.72, oz), _white_trim_mat)
+		_box(dh, Vector3(0.45, 0.48, 0.45), Vector3(-8.0, 0.24, oz + 0.78), chair_m)
+		_dhaba_spots.append(dh.global_transform * Vector3(-8.8, 0.08, oz))
+		_dhaba_spots.append(dh.global_transform * Vector3(-6.4, 0.08, oz + 0.9))
 
-func _build_panipuri_thela(pos: Vector3, face_dir: float) -> void:
-	var cart := Node3D.new()
-	cart.position = pos
-	add_child(cart)
+	# Pre-existing ambient Dhaba patrons (sitting/standing around chai counter!)
+	for pi in range(4):
+		var patron := NPC_SCRIPT.new()
+		patron.setup("villager" if pi % 2 == 0 else "elder", pi + 12)
+		patron.position = Vector3(-6.8, 0.08, -6.5 + float(pi) * 4.2)
+		patron.face_direction(Vector3(1.0, 0.0, 0.2))
+		patron.set_anim_state("sit" if pi % 2 == 0 else "idle")
+		dh.add_child(patron)
 
-	var wood := _mat(Color(0.58, 0.34, 0.14), 0.8)
-	var red_cloth := _mat(Color(0.86, 0.14, 0.16), 0.75)
-	var yellow_cloth := _mat(Color(0.96, 0.78, 0.12), 0.75)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.85, 0.95, 1.0, 0.35)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# Parked Roadways Bus & Truck at Dhaba for real Indian highway life!
+	_build_parked_vehicle(RoadMath.road_to_world(z_center - 28.0, 17.5, 0.12), RoadMath.get_road_yaw(z_center - 28.0), Color(0.14, 0.42, 0.72), true)
+	_build_parked_vehicle(RoadMath.road_to_world(z_center + 30.0, 17.8, 0.12), RoadMath.get_road_yaw(z_center + 30.0), Color(0.86, 0.36, 0.08), false)
 
-	# Wooden Cart Box + 4 Spoked Wheels
-	_box(cart, Vector3(1.2, 0.65, 2.1), Vector3(0.0, 0.85, 0.0), wood)
-	_box(cart, Vector3(1.24, 0.30, 2.14), Vector3(0.0, 0.68, 0.0), red_cloth)
-	for sx in [-0.65, 0.65]:
-		for sz in [-0.75, 0.75]:
-			var w := _cyl(cart, 0.34, 0.34, 0.08, Vector3(sx, 0.34, sz), _railing_mat)
+func _build_parked_vehicle(pos: Vector3, yaw: float, col: Color, is_bus: bool) -> void:
+	var v := Node3D.new()
+	v.position = pos
+	v.rotation.y = yaw
+	add_child(v)
+	var len_z: float = 9.4 if is_bus else 7.4
+	var h_y: float = 2.9 if is_bus else 3.1
+	_box(v, Vector3(2.38, h_y, len_z), Vector3(0.0, h_y * 0.5 + 0.45, 0.0), _mat(col, 0.35, 0.25))
+	_box(v, Vector3(2.42, 0.9, len_z * 0.85), Vector3(0.0, 2.15, 0.0), _window_glass_mat)
+	for sx in [-1.12, 1.12]:
+		for sz in [-len_z * 0.32, len_z * 0.32]:
+			var w := _cyl(v, 0.48, 0.48, 0.28, Vector3(sx, 0.48, sz), _railing_mat)
 			w.rotation_degrees.z = 90.0
 
-	# Glass Puri Showcase + Matka Pot
-	_box(cart, Vector3(0.65, 0.55, 0.95), Vector3(0.0, 1.45, -0.35), glass)
-	_box(cart, Vector3(0.55, 0.32, 0.80), Vector3(0.0, 1.34, -0.35), _mat(Color(0.88, 0.62, 0.24), 0.85))
-	var matka := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.24
-	sm.height = 0.44
-	matka.mesh = sm
-	matka.material_override = _mat(Color(0.68, 0.30, 0.16), 0.85)
-	matka.position = Vector3(0.0, 1.36, 0.52)
-	cart.add_child(matka)
+# --- TIN-TAPRI, SHOPS, HOUSES, TREES, SPEED BREAKERS ---
 
-	# 4 Corner Poles + Striped Canopy
-	for px in [-0.56, 0.56]:
-		for pz in [-0.98, 0.98]:
-			_cyl(cart, 0.03, 0.03, 1.25, Vector3(px, 1.80, pz), _railing_mat)
-	_box(cart, Vector3(1.45, 0.14, 2.35), Vector3(0.0, 2.44, 0.0), yellow_cloth)
-
+func _build_tin_tapri(pos: Vector3, yaw: float, variant: int) -> void:
+	var t := Node3D.new()
+	t.position = pos
+	t.rotation.y = yaw
+	add_child(t)
+	_box(t, Vector3(2.6, 2.3, 3.4), Vector3(0.0, 1.15, 0.0), _brick_mat if variant % 2 == 0 else _plaster_mat(Color(0.55, 0.52, 0.46)))
+	var roof := _box(t, Vector3(3.3, 0.14, 4.0), Vector3(-0.2, 2.42, 0.0), _tin_rust_mat)
+	roof.rotation_degrees.z = 9.0
 	var lbl := Label3D.new()
-	lbl.text = "CHATPATI PANIPURI"
+	lbl.text = "CHAI • PAAN" if variant % 2 == 0 else "TYRE PUNCTURE"
 	lbl.font_size = 24
-	lbl.outline_size = 5
-	lbl.modulate = Color(1.0, 0.94, 0.20)
-	lbl.position = Vector3(face_dir * 0.74, 2.44, 0.0)
-	lbl.rotation_degrees.y = -90.0 if face_dir < 0.0 else 90.0
-	cart.add_child(lbl)
+	lbl.modulate = Color(1.0, 0.86, 0.20)
+	lbl.position = Vector3(-1.35, 2.05, 0.0)
+	lbl.rotation_degrees.y = -90.0
+	t.add_child(lbl)
 
-	# Vendor standing behind thela + 2 customers eating around it!
+func _build_hp_petrol_pump(pos: Vector3, yaw: float) -> void:
+	var pump := Node3D.new()
+	pump.position = pos
+	pump.rotation.y = yaw
+	add_child(pump)
+	var hp_blue := _mat(Color(0.06, 0.24, 0.64), 0.35, 0.2)
+	var hp_red := _mat(Color(0.86, 0.14, 0.16), 0.35, 0.15)
+	_box(pump, Vector3(13.5, 0.65, 19.0), Vector3(-2.8, 5.8, 0.0), _white_trim_mat)
+	_box(pump, Vector3(13.7, 0.42, 19.2), Vector3(-2.8, 6.28, 0.0), hp_blue)
+	_box(pump, Vector3(13.75, 0.18, 19.25), Vector3(-2.8, 6.0, 0.0), hp_red)
+	for pz in [-6.5, 6.5]:
+		_box(pump, Vector3(0.55, 5.6, 0.55), Vector3(0.0, 2.8, pz), hp_blue)
+		_box(pump, Vector3(0.55, 5.6, 0.55), Vector3(3.4, 2.8, pz), hp_blue)
+	for dz in [-3.2, 3.2]:
+		_box(pump, Vector3(0.85, 1.95, 1.05), Vector3(-0.2, 1.15, dz), hp_red)
+
+func _build_panipuri_thela(pos: Vector3, yaw: float, face_dir: float) -> void:
+	var cart := Node3D.new()
+	cart.position = pos
+	cart.rotation.y = yaw
+	add_child(cart)
+	_box(cart, Vector3(1.2, 0.65, 2.1), Vector3(0.0, 0.85, 0.0), _mat(Color(0.52, 0.30, 0.12), 0.8))
+	_box(cart, Vector3(1.45, 0.14, 2.35), Vector3(0.0, 2.44, 0.0), _mat(Color(0.92, 0.72, 0.10), 0.75))
 	var vendor := NPC_SCRIPT.new()
-	vendor.setup("villager", int(pos.z) % 7)
+	vendor.setup("villager", 3)
 	vendor.position = Vector3(-face_dir * 0.95, 0.0, 0.0)
 	vendor.face_direction(Vector3(face_dir, 0.0, 0.0))
 	cart.add_child(vendor)
 
-	for ci in range(2):
-		var cust := NPC_SCRIPT.new()
-		cust.setup("student" if ci == 0 else "female", int(pos.z) + ci + 2)
-		cust.position = Vector3(face_dir * 1.10, 0.0, -0.55 + float(ci) * 1.10)
-		cust.face_direction(Vector3(-face_dir, 0.0, 0.0))
-		cart.add_child(cust)
-
-func _build_tea_stall(pos: Vector3) -> void:
+func _build_tea_stall(pos: Vector3, yaw: float) -> void:
 	var st := Node3D.new()
 	st.position = pos
+	st.rotation.y = yaw
 	add_child(st)
-	_box(st, Vector3(2.8, 2.6, 3.6), Vector3(0.0, 1.3, 0.0), _plaster_mat(Color(0.86, 0.78, 0.58)))
-	_box(st, Vector3(3.4, 0.16, 4.2), Vector3(-0.3, 2.7, 0.0), _mat(Color(0.22, 0.42, 0.68), 0.5))
-	_box(st, Vector3(0.6, 0.95, 2.2), Vector3(-1.5, 0.48, 0.0), _mat(Color(0.50, 0.30, 0.16), 0.8))
-	var lbl := Label3D.new()
-	lbl.text = "CHAI • SAMOSA"
-	lbl.font_size = 28
-	lbl.modulate = Color(1.0, 0.90, 0.25)
-	lbl.position = Vector3(-1.8, 2.3, 0.0)
-	lbl.rotation_degrees.y = -90.0
-	st.add_child(lbl)
+	_box(st, Vector3(2.8, 2.6, 3.6), Vector3(0.0, 1.3, 0.0), _brick_mat)
+	_box(st, Vector3(3.4, 0.16, 4.2), Vector3(-0.3, 2.7, 0.0), _tin_rust_mat)
 
-func _build_auto_mechanic_shop(pos: Vector3, face_dir: float, variant: int) -> void:
+func _build_auto_mechanic_shop(pos: Vector3, yaw: float, face_dir: float, variant: int) -> void:
 	var shop := Node3D.new()
 	shop.position = pos
+	shop.rotation.y = yaw
 	add_child(shop)
+	_box(shop, Vector3(9.0, 5.2, 13.0), Vector3(0.0, 2.6, 0.0), _brick_mat if variant % 2 == 0 else _plaster_mat(Color(0.56, 0.54, 0.48)))
+	_box(shop, Vector3(0.18, 3.1, 4.2), Vector3(face_dir * 4.55, 1.55, -2.8), _shutter_mat)
+	_box(shop, Vector3(9.6, 0.22, 13.6), Vector3(0.0, 5.3, 0.0), _tin_rust_mat)
 
-	var wall_m := _plaster_mat(Color(0.76, 0.80, 0.82) if variant % 2 == 0 else Color(0.88, 0.82, 0.72))
-	var sign_col := Color(0.12, 0.34, 0.70) if variant % 2 == 0 else Color(0.78, 0.18, 0.14)
-	var sign_txt := "SHARMA AUTO PARTS & TYRES" if variant % 2 == 0 else "RAJU MOTOR MECHANIC"
-
-	_box(shop, Vector3(9.0, 5.2, 13.0), Vector3(0.0, 2.6, 0.0), wall_m)
-	var fx: float = face_dir * 4.55
-
-	# Wide garage shutter + open bay
-	_box(shop, Vector3(0.18, 3.1, 4.2), Vector3(fx, 1.55, -2.8), _shutter_mat)
-	_box(shop, Vector3(0.18, 3.1, 4.2), Vector3(fx, 1.55, 2.8), _mat(Color(0.12, 0.13, 0.16), 0.9))
-
-	# Shop Sign Board
-	_box(shop, Vector3(0.26, 1.15, 11.2), Vector3(fx + face_dir * 0.14, 3.85, 0.0), _mat(sign_col, 0.5))
-	var lbl := Label3D.new()
-	lbl.text = sign_txt
-	lbl.font_size = 34
-	lbl.outline_size = 6
-	lbl.modulate = Color.WHITE
-	lbl.position = Vector3(fx + face_dir * 0.32, 3.85, 0.0)
-	lbl.rotation_degrees.y = -90.0 if face_dir < 0.0 else 90.0
-	shop.add_child(lbl)
-
-	# Stacked black tyres outside the mechanic shop
-	var tire_m := _mat(Color(0.10, 0.10, 0.12), 0.9)
-	for ty in [0.18, 0.54, 0.90]:
-		_cyl(shop, 0.42, 0.42, 0.28, Vector3(fx + face_dir * 1.15, ty, 5.2), tire_m)
-
-func _build_indian_house(pos: Vector3, face_dir: float, variant: int, add_life: bool) -> void:
+func _build_indian_house(pos: Vector3, yaw: float, face_dir: float, variant: int, add_life: bool) -> void:
 	var h := Node3D.new()
 	h.position = pos
+	h.rotation.y = yaw
 	add_child(h)
-
-	var palettes: Array[Color] = [
-		Color(0.95, 0.86, 0.66),
-		Color(0.86, 0.74, 0.64),
-		Color(0.78, 0.88, 0.82),
-		Color(0.92, 0.80, 0.74),
-		Color(0.82, 0.86, 0.94)
-	]
-	var wall_m := _plaster_mat(palettes[variant % palettes.size()])
+	var palettes: Array[Color] = [Color(0.68, 0.58, 0.46), Color(0.62, 0.52, 0.46), Color(0.54, 0.60, 0.56), Color(0.66, 0.60, 0.52)]
+	var wall_m := _brick_mat if variant % 3 == 0 else _plaster_mat(palettes[variant % palettes.size()])
 	var floors: int = 2 + (variant % 2)
-	var floor_h: float = 3.35
-	var total_h: float = float(floors) * floor_h
-	var w_x: float = 9.8
-	var d_z: float = 12.6
-
-	_box(h, Vector3(w_x, total_h, d_z), Vector3(0.0, total_h * 0.5, 0.0), wall_m)
-	# Parapet wall on rooftop
-	_box(h, Vector3(w_x + 0.2, 0.85, d_z + 0.2), Vector3(0.0, total_h + 0.42, 0.0), _plaster_mat(palettes[variant % palettes.size()].darkened(0.16)))
-
-	var fx: float = face_dir * (w_x * 0.5)
-
-	# Ground floor shop shutters + door
+	var total_h: float = float(floors) * 3.35
+	_box(h, Vector3(9.8, total_h, 12.6), Vector3(0.0, total_h * 0.5, 0.0), wall_m)
+	_box(h, Vector3(10.0, 0.85, 12.8), Vector3(0.0, total_h + 0.42, 0.0), _tin_rust_mat if variant % 4 == 0 else _white_trim_mat)
+	var fx: float = face_dir * 4.9
 	_box(h, Vector3(0.18, 2.55, 3.6), Vector3(fx + face_dir * 0.08, 1.32, -2.6), _shutter_mat)
-	_box(h, Vector3(0.18, 2.35, 1.4), Vector3(fx + face_dir * 0.08, 1.22, 3.2), _mat(Color(0.42, 0.24, 0.12), 0.75))
-
-	# Upper floors: Balcony, Railing, Recessed Windows + Sunshades
 	for f in range(1, floors):
-		var fy: float = float(f) * floor_h
+		var fy: float = float(f) * 3.35
 		_box(h, Vector3(1.25, 0.18, 8.6), Vector3(fx + face_dir * 0.60, fy + 0.06, 0.0), _white_trim_mat)
 		_box(h, Vector3(0.10, 0.98, 8.6), Vector3(fx + face_dir * 1.18, fy + 0.58, 0.0), _railing_mat)
 		for wz in [-3.4, 3.4]:
-			_add_window_assembly(h, Vector3(fx + face_dir * 0.05, fy + 1.65, wz), true)
-
-	# Rooftop Sintex Water Tank
+			_box(h, Vector3(0.20, 1.22, 1.50), Vector3(fx + face_dir * 0.05, fy + 1.65, wz), _window_glass_mat)
 	_cyl(h, 0.72, 0.72, 1.45, Vector3(-face_dir * 1.8, total_h + 1.0, -3.0), _tank_blue_mat)
+	if add_life and variant % 2 == 0:
+		var watcher := NPC_SCRIPT.new()
+		watcher.setup("female" if variant % 4 == 0 else "elder", variant + 5)
+		watcher.position = Vector3(fx + face_dir * 0.58, 3.51, 0.8)
+		watcher.face_direction(Vector3(face_dir, 0.0, 0.0))
+		h.add_child(watcher)
 
-	# Clothesline (Sukhte Hue Kapde) on Rooftop or Balcony!
-	if add_life:
-		var line_y: float = total_h + 1.45
-		var line_x: float = fx - face_dir * 1.1
-		_cyl(h, 0.04, 0.04, 1.4, Vector3(line_x, total_h + 0.9, -4.2), _railing_mat)
-		_cyl(h, 0.04, 0.04, 1.4, Vector3(line_x, total_h + 0.9, 4.2), _railing_mat)
-		_box(h, Vector3(0.03, 0.03, 8.4), Vector3(line_x, line_y, 0.0), _railing_mat)
-		var cloth_cols: Array[Color] = [Color(0.90, 0.22, 0.28), Color(0.96, 0.94, 0.88), Color(0.20, 0.58, 0.88), Color(0.96, 0.74, 0.14)]
-		for ci in range(4):
-			var cz: float = -3.0 + float(ci) * 2.0
-			_box(h, Vector3(0.06, 0.75, 0.68), Vector3(line_x, line_y - 0.40, cz), _mat(cloth_cols[(variant + ci) % cloth_cols.size()], 0.88))
-
-		# Occasional Person Standing on the 1st Floor Balcony watching traffic!
-		if variant % 2 == 0:
-			var watcher := NPC_SCRIPT.new()
-			watcher.setup("female" if variant % 4 == 0 else "elder", variant + 5)
-			watcher.position = Vector3(fx + face_dir * 0.58, floor_h + 0.16, 0.8)
-			watcher.face_direction(Vector3(face_dir, 0.0, 0.0))
-			h.add_child(watcher)
-
-func _build_detailed_apartment(pos: Vector3, face_dir: float, variant: int) -> void:
+func _build_detailed_apartment(pos: Vector3, yaw: float, face_dir: float, variant: int) -> void:
 	var bld := Node3D.new()
 	bld.position = pos
+	bld.rotation.y = yaw
 	add_child(bld)
-
-	var palettes: Array[Color] = [
-		Color(0.94, 0.89, 0.78),
-		Color(0.84, 0.74, 0.66),
-		Color(0.80, 0.87, 0.93),
-		Color(0.90, 0.85, 0.72)
-	]
-	var wall_m := _plaster_mat(palettes[variant % palettes.size()])
 	var floors: int = 4 + (variant % 3)
-	var floor_h: float = 3.4
-	var total_h: float = float(floors) * floor_h
-	var w_x: float = 11.2
-	var d_z: float = 15.0
-
-	_box(bld, Vector3(w_x, total_h, d_z), Vector3(0.0, total_h * 0.5, 0.0), wall_m)
-	_box(bld, Vector3(w_x + 0.3, 0.9, d_z + 0.3), Vector3(0.0, total_h + 0.45, 0.0), _plaster_mat(palettes[variant % palettes.size()].darkened(0.2)))
-	_cyl(bld, 0.85, 0.85, 1.6, Vector3(-face_dir * 2.0, total_h + 1.1, 2.8), _tank_blue_mat)
-
-	var fx: float = face_dir * (w_x * 0.5)
-	for sz in [-4.5, 0.0, 4.5]:
-		_box(bld, Vector3(0.18, 2.6, 3.2), Vector3(fx + face_dir * 0.08, 1.35, sz), _shutter_mat)
-
+	var total_h: float = float(floors) * 3.4
+	_box(bld, Vector3(11.2, total_h, 15.0), Vector3(0.0, total_h * 0.5, 0.0), _plaster_mat(Color(0.58, 0.56, 0.52)))
+	var fx: float = face_dir * 5.6
 	for f in range(1, floors):
-		var fy: float = float(f) * floor_h
-		_box(bld, Vector3(w_x + 0.45, 0.22, d_z + 0.45), Vector3(0.0, fy, 0.0), _white_trim_mat)
-		_box(bld, Vector3(1.3, 0.18, 4.6), Vector3(fx + face_dir * 0.62, fy + 0.08, 0.0), _white_trim_mat)
-		_box(bld, Vector3(0.10, 1.0, 4.6), Vector3(fx + face_dir * 1.22, fy + 0.60, 0.0), _railing_mat)
+		var fy: float = float(f) * 3.4
+		_box(bld, Vector3(1.25, 0.18, 4.6), Vector3(fx + face_dir * 0.62, fy + 0.08, 0.0), _white_trim_mat)
 		for wz in [-4.6, 4.6]:
-			_add_window_assembly(bld, Vector3(fx + face_dir * 0.05, fy + 1.65, wz), true)
+			_box(bld, Vector3(0.20, 1.22, 1.50), Vector3(fx + face_dir * 0.05, fy + 1.65, wz), _window_glass_mat)
 
-func _build_shopping_mall(pos: Vector3, face_dir: float, variant: int) -> void:
+func _build_shopping_mall(pos: Vector3, yaw: float, face_dir: float, variant: int) -> void:
 	var mall := Node3D.new()
 	mall.position = pos
+	mall.rotation.y = yaw
 	add_child(mall)
-
-	var mall_names: Array[String] = ["DB CITY MALL", "BHOPAL CENTRAL PLAZA", "AURA SHOPPING MALL"]
-	var accent_cols: Array[Color] = [Color(0.12, 0.42, 0.82), Color(0.76, 0.18, 0.38), Color(0.14, 0.58, 0.46)]
-	var accent_m := _mat(accent_cols[variant % accent_cols.size()], 0.35, 0.25)
-
 	_box(mall, Vector3(13.0, 13.5, 22.0), Vector3(0.0, 6.75, 0.0), _concrete_mat)
-	var fx: float = face_dir * 6.55
-	# Large modern glass atrium facade
-	_box(mall, Vector3(0.16, 10.2, 18.0), Vector3(fx, 6.2, 0.0), _window_glass_mat)
-	# Accent frame bands
-	_box(mall, Vector3(0.32, 1.8, 22.4), Vector3(fx + face_dir * 0.10, 12.6, 0.0), accent_m)
-	_box(mall, Vector3(0.32, 0.5, 22.4), Vector3(fx + face_dir * 0.10, 4.2, 0.0), accent_m)
-
+	_box(mall, Vector3(0.16, 10.2, 18.0), Vector3(face_dir * 6.55, 6.2, 0.0), _window_glass_mat)
 	var mlbl := Label3D.new()
-	mlbl.text = mall_names[variant % mall_names.size()]
+	mlbl.text = "DB MALL" if variant % 2 == 0 else "BHOPAL PLAZA"
 	mlbl.font_size = 52
-	mlbl.outline_size = 8
-	mlbl.modulate = Color(1.0, 0.94, 0.35)
-	mlbl.position = Vector3(fx + face_dir * 0.34, 12.6, 0.0)
+	mlbl.modulate = Color(1.0, 0.90, 0.35)
+	mlbl.position = Vector3(face_dir * 6.75, 12.6, 0.0)
 	mlbl.rotation_degrees.y = -90.0 if face_dir < 0.0 else 90.0
 	mall.add_child(mlbl)
 
 func _build_bus_stand_shelter(pos: Vector3, title: String) -> void:
 	var sh := Node3D.new()
 	sh.position = pos
+	sh.rotation.y = RoadMath.get_road_yaw(pos.z)
 	add_child(sh)
-
-	var roof_m := _mat(Color(0.10, 0.38, 0.72), 0.4, 0.25)
-	var bench_m := _mat(Color(0.62, 0.36, 0.16), 0.75)
-
-	# Parallel to footpath along Z-axis (depth X = 2.0m, length Z = 7.4m)
-	_box(sh, Vector3(2.2, 0.18, 7.6), Vector3(0.0, 3.15, 0.0), roof_m)
-	_box(sh, Vector3(0.12, 2.7, 7.2), Vector3(0.95, 1.50, 0.0), _white_trim_mat)
+	_box(sh, Vector3(2.2, 0.18, 7.6), Vector3(0.0, 3.15, 0.0), _mat(Color(0.10, 0.32, 0.62), 0.4, 0.25))
 	for pz in [-3.4, 3.4]:
 		_cyl(sh, 0.08, 0.08, 3.1, Vector3(-0.85, 1.55, pz), _railing_mat)
 		_cyl(sh, 0.08, 0.08, 3.1, Vector3(0.90, 1.55, pz), _railing_mat)
-	# Waiting bench
-	_box(sh, Vector3(0.55, 0.45, 5.2), Vector3(0.45, 0.26, 0.0), bench_m)
-
 	var lbl := Label3D.new()
 	lbl.text = title
 	lbl.font_size = 30
-	lbl.outline_size = 5
 	lbl.modulate = Color.WHITE
 	lbl.position = Vector3(-1.14, 3.15, 0.0)
 	lbl.rotation_degrees.y = -90.0
 	sh.add_child(lbl)
 
-func _add_window_assembly(parent: Node3D, pos: Vector3, along_z: bool) -> void:
-	_box(parent, Vector3(0.16, 1.45, 1.75) if along_z else Vector3(1.75, 1.45, 0.16), pos, _white_trim_mat)
-	_box(parent, Vector3(0.20, 1.22, 1.50) if along_z else Vector3(1.50, 1.22, 0.20), pos, _window_glass_mat)
-	_box(parent, Vector3(0.55, 0.12, 1.95) if along_z else Vector3(1.95, 0.12, 0.55), pos + Vector3(0.0, 0.78, 0.0), _white_trim_mat)
-
 func _build_indian_mandir(pos: Vector3) -> void:
 	var m := Node3D.new()
 	m.position = pos
+	m.rotation.y = RoadMath.get_road_yaw(pos.z)
 	add_child(m)
-
-	var wall_m := _plaster_mat(Color(0.96, 0.90, 0.78))
-	var saffron := _mat(Color(0.95, 0.42, 0.08), 0.6)
-
-	_box(m, Vector3(7.0, 1.0, 7.0), Vector3(0.0, 0.5, 0.0), wall_m)
-	_box(m, Vector3(5.2, 3.6, 5.2), Vector3(0.0, 2.8, 0.0), wall_m)
-
-	var spire := _cyl(m, 0.25, 2.6, 4.6, Vector3(0.0, 6.8, 0.0), saffron)
+	_box(m, Vector3(5.2, 3.6, 5.2), Vector3(0.0, 2.8, 0.0), _plaster_mat(Color(0.84, 0.78, 0.68)))
+	var spire := _cyl(m, 0.25, 2.6, 4.6, Vector3(0.0, 6.8, 0.0), _mat(Color(0.92, 0.40, 0.08), 0.6))
 	(spire.mesh as CylinderMesh).radial_segments = 4
 	spire.rotation_degrees.y = 45.0
 
-	_cyl(m, 0.05, 0.05, 2.2, Vector3(0.0, 9.8, 0.0), _white_trim_mat)
-	_box(m, Vector3(1.1, 0.65, 0.06), Vector3(0.55, 10.5, 0.0), saffron)
-	_create_signboard("SHRI RAM MANDIR", pos + Vector3(-5.2, 3.4, -3.5), Color(0.92, 0.38, 0.06))
-
-func _build_repair_shop(pos: Vector3) -> void:
+func _build_repair_shop(pos: Vector3, yaw: float) -> void:
 	var shop := Node3D.new()
 	shop.position = pos
+	shop.rotation.y = yaw
 	add_child(shop)
-	_box(shop, Vector3(5.2, 4.8, 13.5), Vector3(2.2, 2.4, 0.0), _plaster_mat(Color(0.36, 0.40, 0.46)))
-	_box(shop, Vector3(11.0, 0.4, 14.5), Vector3(-0.8, 5.2, 0.0), _mat(Color(0.14, 0.36, 0.68), 0.45, 0.35))
-	_create_signboard("BUS REPAIR & SERVICE", pos + Vector3(-7.6, 4.6, -6.5), Color(0.15, 0.40, 0.78))
+	_box(shop, Vector3(5.2, 4.8, 13.5), Vector3(2.2, 2.4, 0.0), _brick_mat)
+	_box(shop, Vector3(11.0, 0.4, 14.5), Vector3(-0.8, 5.2, 0.0), _tin_rust_mat)
 
-func _build_modern_terminal(pos: Vector3) -> void:
+func _build_modern_terminal(pos: Vector3, yaw: float) -> void:
 	var term := Node3D.new()
 	term.position = pos
+	term.rotation.y = yaw
 	add_child(term)
-	var roof_m := _mat(Color(0.10, 0.44, 0.76), 0.35, 0.3)
-	_box(term, Vector3(12.5, 0.55, 32.0), Vector3(-2.5, 6.0, 0.0), roof_m)
+	_box(term, Vector3(12.5, 0.55, 32.0), Vector3(-2.5, 6.0, 0.0), _mat(Color(0.10, 0.36, 0.68), 0.35, 0.3))
 	_box(term, Vector3(6.0, 5.8, 28.0), Vector3(4.5, 2.9, 0.0), _concrete_mat)
 	_box(term, Vector3(0.18, 3.6, 22.0), Vector3(1.45, 2.5, 0.0), _window_glass_mat)
-	for pz in [-12.0, -4.0, 4.0, 12.0]:
-		_cyl(term, 0.28, 0.32, 6.0, Vector3(-7.8, 3.0, pz), _white_trim_mat)
-
-	var tlbl := Label3D.new()
-	tlbl.text = "BHOPAL ISBT  •  INTER-STATE BUS TERMINAL"
-	tlbl.font_size = 54
-	tlbl.outline_size = 8
-	tlbl.modulate = Color(1.0, 0.90, 0.22)
-	tlbl.position = Vector3(-8.85, 6.1, 0.0)
-	tlbl.rotation_degrees.y = -90.0
-	term.add_child(tlbl)
-
-# --- ROADSIDE DETAILS: TREES, BUSHES, POLES, MILESTONES, SPEED BREAKERS ---
 
 func _build_neem_tree(pos: Vector3, s: float) -> void:
 	var tree := Node3D.new()
 	tree.position = pos
 	tree.scale = Vector3.ONE * s
 	add_child(tree)
-
-	var trunk_m := _mat(Color(0.30, 0.20, 0.12), 0.92)
-	var leaf_m := _mat(Color(0.15 + randf_range(-0.03, 0.05), 0.40 + randf_range(-0.05, 0.08), 0.14), 0.85)
-	_cyl(tree, 0.22, 0.38, 4.4, Vector3(0.0, 2.2, 0.0), trunk_m)
-
-	var puffs: Array = [
-		{"p": Vector3(0.0, 5.4, 0.0), "r": 2.4},
-		{"p": Vector3(1.4, 4.7, 0.7), "r": 1.7},
-		{"p": Vector3(-1.3, 4.8, -0.6), "r": 1.8},
-		{"p": Vector3(0.3, 6.4, -0.4), "r": 1.6}
-	]
-	for pf in puffs:
-		var crown := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var rad: float = float(pf["r"])
-		sm.radius = rad
-		sm.height = rad * 1.6
-		sm.radial_segments = 10
-		sm.rings = 6
-		crown.mesh = sm
-		crown.material_override = leaf_m
-		crown.position = pf["p"]
-		tree.add_child(crown)
-
-func _build_bush_cluster(pos: Vector3) -> void:
-	var bmat := _mat(Color(0.18, 0.48, 0.16), 0.9)
-	for ox in [-0.7, 0.0, 0.8]:
-		var bush := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = randf_range(0.65, 1.05)
-		sm.height = sm.radius * 1.3
-		sm.radial_segments = 8
-		sm.rings = 5
-		bush.mesh = sm
-		bush.material_override = bmat
-		bush.position = pos + Vector3(ox, sm.radius * 0.45, randf_range(-0.6, 0.6))
-		add_child(bush)
-
-func _build_electric_pole(pos: Vector3) -> void:
-	var pmat := _mat(Color(0.55, 0.56, 0.58), 0.8)
-	_box(self, Vector3(0.24, 7.2, 0.24), pos + Vector3(0.0, 3.6, 0.0), pmat)
-	_box(self, Vector3(1.6, 0.14, 0.14), pos + Vector3(0.0, 6.8, 0.0), pmat)
+	_cyl(tree, 0.22, 0.38, 4.4, Vector3(0.0, 2.2, 0.0), _mat(Color(0.24, 0.16, 0.10), 0.92))
+	var crown := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 2.4
+	sm.height = 4.0
+	crown.mesh = sm
+	crown.material_override = _mat(Color(0.12, 0.26, 0.12), 0.90)
+	crown.position = Vector3(0.0, 5.4, 0.0)
+	tree.add_child(crown)
 
 func _build_milestone_stone(pos: Vector3, km_left: int) -> void:
 	var stone := Node3D.new()
 	stone.position = pos
+	stone.rotation.y = RoadMath.get_road_yaw(pos.z)
 	add_child(stone)
 	_box(stone, Vector3(0.45, 0.65, 0.75), Vector3(0.0, 0.32, 0.0), _white_trim_mat)
-	_box(stone, Vector3(0.47, 0.28, 0.77), Vector3(0.0, 0.76, 0.0), _divider_yellow_mat)
 	var lbl := Label3D.new()
 	lbl.text = "NH-44\n%d KM" % km_left
 	lbl.font_size = 24
@@ -994,24 +803,14 @@ func _build_milestone_stone(pos: Vector3, km_left: int) -> void:
 	stone.add_child(lbl)
 
 func _build_street_lamp(pos: Vector3, arm_dir: float) -> void:
-	var mat := _mat(Color(0.26, 0.28, 0.32), 0.6, 0.4)
+	var mat := _mat(Color(0.22, 0.24, 0.28), 0.6, 0.4)
 	_cyl(self, 0.08, 0.12, 6.4, pos + Vector3(0.0, 3.2, 0.0), mat)
-	_box(self, Vector3(2.2, 0.12, 0.12), pos + Vector3(arm_dir * 1.0, 6.35, 0.0), mat)
-	_box(self, Vector3(0.45, 0.12, 0.24), pos + Vector3(arm_dir * 1.9, 6.26, 0.0), _lamp_bulb_mat)
+	_box(self, Vector3(0.45, 0.12, 0.24), pos + Vector3(arm_dir * 1.6, 6.26, 0.0), _lamp_bulb_mat)
 
 func _build_speed_breaker(z_pos: float) -> void:
-	# Visual yellow-black raised rumble strip across left carriageway (+X)
-	var x: float = 1.2
-	var tog: bool = true
-	while x < ROAD_HALF_WIDTH - 0.5:
-		_box(self, Vector3(1.1, 0.10, 0.90), Vector3(x, 0.05, z_pos), _divider_yellow_mat if tog else _divider_black_mat)
-		tog = not tog
-		x += 1.15
-
 	var area := Area3D.new()
-	area.position = Vector3(5.4, 0.6, z_pos)
-	area.monitoring = true
-	area.monitorable = false
+	area.transform = RoadMath.get_road_transform(z_pos)
+	area.position += area.transform.basis.x * 5.4 + Vector3(0.0, 0.6, 0.0)
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(9.6, 1.4, 1.4)
@@ -1024,48 +823,33 @@ func _on_speed_breaker_hit(body: Node3D) -> void:
 	if body is VehicleBody3D and body.has_method("apply_speed_breaker_jolt"):
 		body.apply_speed_breaker_jolt(1.0)
 
-# --- TRAFFIC LIGHTS (MAIN CITY ONLY) ---
+# --- TRAFFIC LIGHTS & ZONES ---
 
 func _build_traffic_light_at(z_pos: float) -> void:
 	var pole := Node3D.new()
-	pole.position = Vector3(11.6, 0.0, z_pos)
+	pole.transform = RoadMath.get_road_transform(z_pos)
+	pole.position += pole.transform.basis.x * 11.6
 	add_child(pole)
-
-	var dark_m := _mat(Color(0.14, 0.15, 0.18), 0.5, 0.4)
-	_cyl(pole, 0.12, 0.16, 6.0, Vector3(0.0, 3.0, 0.0), dark_m)
-	_box(pole, Vector3(0.68, 1.75, 0.45), Vector3(-0.35, 5.4, 0.0), dark_m)
-
-	var red_mat := _mat(Color(0.35, 0.05, 0.05), 0.4)
-	red_mat.emission = Color(1.0, 0.12, 0.08)
-	red_mat.emission_energy_multiplier = 2.4
-
-	var green_mat := _mat(Color(0.05, 0.35, 0.10), 0.4)
+	var red_mat := _mat(Color(1.0, 0.14, 0.08), 0.4)
+	red_mat.emission = Color(1.0, 0.14, 0.08)
+	red_mat.emission_enabled = true
+	var green_mat := _mat(Color(0.10, 1.0, 0.25), 0.4)
 	green_mat.emission = Color(0.10, 1.0, 0.25)
-	green_mat.emission_energy_multiplier = 2.4
-
+	green_mat.emission_enabled = false
+	_cyl(pole, 0.12, 0.16, 6.0, Vector3(0.0, 3.0, 0.0), _railing_mat)
 	var bm := SphereMesh.new()
 	bm.radius = 0.22
-	bm.height = 0.44
-
-	var r_bulb := MeshInstance3D.new()
-	r_bulb.mesh = bm
-	r_bulb.material_override = red_mat
-	r_bulb.position = Vector3(-0.35, 5.8, -0.22)
-	pole.add_child(r_bulb)
-
-	var g_bulb := MeshInstance3D.new()
-	g_bulb.mesh = bm
-	g_bulb.material_override = green_mat
-	g_bulb.position = Vector3(-0.35, 5.0, -0.22)
-	pole.add_child(g_bulb)
-
-	_traffic_lights.append({
-		"z": z_pos,
-		"timer": randf_range(0.0, 14.0),
-		"is_red": false,
-		"red_mat": red_mat,
-		"green_mat": green_mat
-	})
+	var rb := MeshInstance3D.new()
+	rb.mesh = bm
+	rb.material_override = red_mat
+	rb.position = Vector3(0.0, 5.8, 0.0)
+	pole.add_child(rb)
+	var gb := MeshInstance3D.new()
+	gb.mesh = bm
+	gb.material_override = green_mat
+	gb.position = Vector3(0.0, 5.0, 0.0)
+	pole.add_child(gb)
+	_traffic_lights.append({"z": z_pos, "timer": randf_range(0.0, 14.0), "is_red": false, "red_mat": red_mat, "green_mat": green_mat})
 
 func _update_traffic_lights(delta: float) -> void:
 	for tl in _traffic_lights:
@@ -1086,30 +870,24 @@ func is_red_light_ahead(z_pos: float, dir_z: float) -> bool:
 			return true
 	return false
 
-# --- INTERACTIVE ZONES & ANIMATED GREEN PARKING BOXES ---
-
 func _create_signboard(text: String, pos: Vector3, bg_col: Color) -> void:
 	var board := Node3D.new()
 	board.position = pos
+	board.rotation.y = RoadMath.get_road_yaw(pos.z)
 	add_child(board)
-
 	_box(board, Vector3(6.2, 1.35, 0.16), Vector3.ZERO, _mat(bg_col, 0.5))
 	var lbl := Label3D.new()
 	lbl.text = text
 	lbl.font_size = 38
-	lbl.outline_size = 8
 	lbl.modulate = Color.WHITE
 	lbl.position = Vector3(0.0, 0.0, -0.12)
 	lbl.rotation_degrees.y = 180.0
 	board.add_child(lbl)
 
-	_cyl(board, 0.09, 0.11, pos.y, Vector3(0.0, -pos.y * 0.5, 0.0), _railing_mat)
-
 func _create_stop_zone(zone_id: String, label: String, pos: Vector3, sz: Vector3, is_green: bool) -> void:
 	var area := Area3D.new()
 	area.position = pos
-	area.monitoring = true
-	area.monitorable = false
+	area.rotation.y = RoadMath.get_road_yaw(pos.z)
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = sz
@@ -1117,23 +895,12 @@ func _create_stop_zone(zone_id: String, label: String, pos: Vector3, sz: Vector3
 	area.add_child(col)
 
 	var mmat := StandardMaterial3D.new()
-	if is_green:
-		mmat.albedo_color = Color(0.10, 0.92, 0.32, 0.42)
-		mmat.emission = Color(0.12, 1.0, 0.36)
-	else:
-		mmat.albedo_color = Color(1.0, 0.85, 0.10, 0.32)
-		mmat.emission = Color(1.0, 0.82, 0.05)
+	mmat.albedo_color = Color(0.10, 0.92, 0.32, 0.42) if is_green else Color(1.0, 0.85, 0.10, 0.30)
+	mmat.emission = Color(0.12, 1.0, 0.36) if is_green else Color(1.0, 0.82, 0.05)
 	mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mmat.emission_enabled = true
-
-	_box(area, Vector3(sz.x - 0.6, 0.05, sz.z - 0.6), Vector3(0.0, -pos.y + 0.09, 0.0), mmat)
-
+	_box(area, Vector3(sz.x - 0.6, 0.05, sz.z - 0.6), Vector3(0.0, -1.42, 0.0), mmat)
 	if is_green:
-		var hx: float = (sz.x - 0.8) * 0.5
-		var hz: float = (sz.z - 0.8) * 0.5
-		for cx in [-hx, hx]:
-			for cz in [-hz, hz]:
-				_cyl(area, 0.14, 0.14, 1.15, Vector3(cx, -pos.y + 0.62, cz), mmat)
 		_animated_pads.append({"mat": mmat, "phase": randf_range(0.0, TAU)})
 
 	area.body_entered.connect(_on_zone_entered.bind(zone_id, label))
@@ -1145,7 +912,6 @@ func _update_animated_pads() -> void:
 		var pulse: float = 0.5 + 0.5 * sin(_anim_time * 4.2 + float(item["phase"]))
 		var sm: StandardMaterial3D = item["mat"] as StandardMaterial3D
 		sm.emission_energy_multiplier = lerpf(0.7, 2.3, pulse)
-		sm.albedo_color.a = lerpf(0.28, 0.58, pulse)
 
 func _on_zone_entered(body: Node3D, zone_id: String, label: String) -> void:
 	if body is VehicleBody3D:
@@ -1157,32 +923,21 @@ func _on_zone_exited(body: Node3D, zone_id: String) -> void:
 
 # --- PASSENGER SPAWNING, WAVING, BOARDING & REAL SEATING ---
 
-func _spawn_stop_passengers(zone_id: String, base_pos: Vector3, roles: Array[String], has_waver: bool) -> void:
+func _spawn_stop_passengers(zone_id: String, z_pos: float, roles: Array[String], has_waver: bool) -> void:
 	var arr: Array[Dictionary] = []
 	for i in range(roles.size()):
 		var npc := NPC_SCRIPT.new()
 		npc.setup(roles[i], i + zone_id.length())
 		add_child(npc)
-
-		var is_waver: bool = has_waver and (i == 0)
-		if is_waver:
-			# First passenger steps slightly off footpath edge and waves hand toward approaching bus!
-			npc.position = Vector3(ROAD_HALF_WIDTH + 0.55, 0.09, base_pos.z - 2.6)
-			npc.face_direction(Vector3(-0.35, 0.0, -1.0))
+		if has_waver and i == 0:
+			npc.global_position = RoadMath.road_to_world(z_pos - 2.6, ROAD_HALF_WIDTH + 0.55, 0.12)
+			npc.face_direction(RoadMath.get_road_transform(z_pos).basis * Vector3(-0.35, 0.0, -1.0))
 			npc.set_anim_state("wave")
 		else:
-			var offset := Vector3(randf_range(0.0, 0.75), 0.0, (float(i) - 1.5) * 1.45)
-			npc.position = base_pos + offset
-			npc.face_direction(Vector3(-1.0, 0.0, 0.0))
+			npc.global_position = RoadMath.road_to_world(z_pos + (float(i) - 1.5) * 1.45, 12.4 + randf_range(0.0, 0.7), 0.12)
+			npc.face_direction(-RoadMath.get_road_transform(z_pos).basis.x)
 			npc.set_anim_state("idle")
-
-		arr.append({
-			"npc": npc,
-			"state": "waiting",
-			"seat_idx": -1,
-			"step_t": 0.0,
-			"step_from": Vector3.ZERO
-		})
+		arr.append({"npc": npc, "state": "waiting", "seat_idx": -1, "step_t": 0.0, "step_from": Vector3.ZERO})
 	_stop_npcs[zone_id] = arr
 
 func start_boarding_sequence(zone_id: String, bus_ref: Node3D) -> bool:
@@ -1199,7 +954,6 @@ func start_boarding_sequence(zone_id: String, bus_ref: Node3D) -> bool:
 			count_queued += 1
 	if count_queued == 0:
 		return false
-
 	_active_boarding_zone = zone_id
 	_boarding_bus = bus_ref
 	_boarding_queue_timer = 0.08
@@ -1210,7 +964,6 @@ func start_boarding_sequence(zone_id: String, bus_ref: Node3D) -> bool:
 func _update_boarding_npcs(delta: float) -> void:
 	if _active_boarding_zone == "" or not _stop_npcs.has(_active_boarding_zone) or not is_instance_valid(_boarding_bus):
 		return
-
 	var arr: Array = _stop_npcs[_active_boarding_zone]
 	_boarding_queue_timer -= delta
 	if _boarding_queue_timer <= 0.0:
@@ -1228,36 +981,26 @@ func _update_boarding_npcs(delta: float) -> void:
 		if st == "queued":
 			any_active = true
 			continue
-
 		any_active = true
 		var npc: Node3D = item["npc"] as Node3D
-
 		if st == "walk_to_door":
-			var goal: Vector3 = _boarding_bus.get_door_outside_pos()
-			if npc.walk_toward(goal, delta, 0.42):
+			if npc.walk_toward(_boarding_bus.get_door_outside_pos(), delta, 0.42):
 				var s_idx: int = _boarding_bus.claim_free_seat(npc)
 				if s_idx == -1:
 					item["state"] = "waiting"
 					npc.set_anim_state("idle")
-					GameState.show_toast("Bus ki saari seats full ho gayi hain!")
 				else:
 					item["seat_idx"] = s_idx
 					item["state"] = "step_in"
 					item["step_t"] = 0.0
 					item["step_from"] = npc.global_position
-					npc.set_anim_state("walk")
-
 		elif st == "step_in":
 			item["step_t"] = float(item["step_t"]) + delta * 1.9
 			var t_val: float = clampf(float(item["step_t"]), 0.0, 1.0)
 			var entry_p: Vector3 = _boarding_bus.get_door_entry_pos()
 			npc.global_position = (item["step_from"] as Vector3).lerp(entry_p, t_val)
-			npc.face_direction(entry_p - (item["step_from"] as Vector3))
 			if t_val >= 1.0:
 				item["state"] = "walk_aisle"
-				item["step_t"] = 0.0
-				item["step_from"] = entry_p
-
 		elif st == "walk_aisle":
 			var s_idx: int = int(item["seat_idx"])
 			var aisle_p: Vector3 = _boarding_bus.get_aisle_world_pos(s_idx)
@@ -1266,9 +1009,7 @@ func _update_boarding_npcs(delta: float) -> void:
 				_seat_npc_inside_bus(npc, _boarding_bus, s_idx, true)
 				item["state"] = "seated"
 			else:
-				var dir_a: Vector3 = (aisle_p - npc.global_position) / dist_a
-				npc.global_position += dir_a * minf(2.4 * delta, dist_a)
-				npc.face_direction(dir_a)
+				npc.global_position += ((aisle_p - npc.global_position) / dist_a) * minf(2.4 * delta, dist_a)
 
 	if not any_active:
 		_active_boarding_zone = ""
@@ -1297,8 +1038,6 @@ func _reparent_to_world(npc: Node3D, world_pos: Vector3) -> void:
 	npc.global_position = world_pos
 	npc.rotation = Vector3.ZERO
 
-# --- DHABA BREAK: PASSENGERS GET UP FROM SEATS, EXIT & RETURN ---
-
 func start_dhaba_break_walk(bus_ref: Node3D) -> void:
 	_dhaba_bus = bus_ref
 	_dhaba_returning = false
@@ -1306,19 +1045,10 @@ func start_dhaba_break_walk(bus_ref: Node3D) -> void:
 	_dhaba_release_timer = 0.2
 	GameState.dhaba_break_active = true
 	SoundManager.play_dhaba_stop_voice()
-
 	var seated: Array[Node3D] = bus_ref.get_seated_passengers()
-	var max_exit: int = mini(seated.size(), _dhaba_spots.size())
-	for i in range(max_exit):
+	for i in range(mini(seated.size(), _dhaba_spots.size())):
 		var npc: Node3D = seated[i]
-		_dhaba_walkers.append({
-			"npc": npc,
-			"seat_idx": int(npc.seat_index),
-			"spot": _dhaba_spots[i],
-			"state": "wait_exit",
-			"step_t": 0.0,
-			"step_from": Vector3.ZERO
-		})
+		_dhaba_walkers.append({"npc": npc, "seat_idx": int(npc.seat_index), "spot": _dhaba_spots[i], "state": "wait_exit", "step_t": 0.0, "step_from": Vector3.ZERO})
 
 func start_dhaba_return_walk(bus_ref: Node3D) -> void:
 	if _dhaba_returning:
@@ -1327,22 +1057,18 @@ func start_dhaba_return_walk(bus_ref: Node3D) -> void:
 	_dhaba_returning = true
 	_dhaba_release_timer = 0.1
 	SoundManager.play_dhaba_return_dialogue()
-
 	for item in _dhaba_walkers:
-		var st: String = String(item["state"])
-		if st == "wait_exit":
+		if String(item["state"]) == "wait_exit":
 			item["state"] = "seated_again"
-		elif st != "seated_again":
+		elif String(item["state"]) != "seated_again":
 			item["state"] = "queue_return"
 
 func force_finish_dhaba_break(bus_ref: Node3D) -> void:
 	for item in _dhaba_walkers:
-		var st: String = String(item["state"])
-		if st != "seated_again":
+		if String(item["state"]) != "seated_again":
 			var npc: Node3D = item["npc"] as Node3D
-			var s_idx: int = int(item["seat_idx"])
 			if is_instance_valid(npc) and is_instance_valid(bus_ref):
-				_seat_npc_inside_bus(npc, bus_ref, s_idx, false)
+				_seat_npc_inside_bus(npc, bus_ref, int(item["seat_idx"]), false)
 			item["state"] = "seated_again"
 	_dhaba_walkers.clear()
 	_dhaba_returning = false
@@ -1351,26 +1077,22 @@ func force_finish_dhaba_break(bus_ref: Node3D) -> void:
 func _update_dhaba_npcs(delta: float) -> void:
 	if _dhaba_walkers.is_empty() or not is_instance_valid(_dhaba_bus):
 		return
-
 	_dhaba_release_timer -= delta
-	if not _dhaba_returning:
-		if _dhaba_release_timer <= 0.0:
-			for item in _dhaba_walkers:
-				if String(item["state"]) == "wait_exit":
-					var npc: Node3D = item["npc"] as Node3D
-					var aisle_p: Vector3 = _dhaba_bus.get_aisle_world_pos(int(item["seat_idx"]))
-					_reparent_to_world(npc, aisle_p)
-					npc.set_anim_state("walk")
-					item["state"] = "exit_aisle"
-					_dhaba_release_timer = 0.72
-					break
-	else:
-		if _dhaba_release_timer <= 0.0:
-			for item in _dhaba_walkers:
-				if String(item["state"]) == "queue_return":
-					item["state"] = "ret_to_door"
-					_dhaba_release_timer = 0.75
-					break
+	if not _dhaba_returning and _dhaba_release_timer <= 0.0:
+		for item in _dhaba_walkers:
+			if String(item["state"]) == "wait_exit":
+				var npc: Node3D = item["npc"] as Node3D
+				_reparent_to_world(npc, _dhaba_bus.get_aisle_world_pos(int(item["seat_idx"])))
+				npc.set_anim_state("walk")
+				item["state"] = "exit_aisle"
+				_dhaba_release_timer = 0.72
+				break
+	elif _dhaba_returning and _dhaba_release_timer <= 0.0:
+		for item in _dhaba_walkers:
+			if String(item["state"]) == "queue_return":
+				item["state"] = "ret_to_door"
+				_dhaba_release_timer = 0.75
+				break
 
 	var all_returned: bool = _dhaba_returning
 	for item in _dhaba_walkers:
@@ -1378,61 +1100,44 @@ func _update_dhaba_npcs(delta: float) -> void:
 		var npc: Node3D = item["npc"] as Node3D
 		if st != "seated_again":
 			all_returned = false
-
 		if st == "exit_aisle":
-			var entry_p: Vector3 = _dhaba_bus.get_door_entry_pos()
-			var d: float = npc.global_position.distance_to(entry_p)
+			var ep: Vector3 = _dhaba_bus.get_door_entry_pos()
+			var d: float = npc.global_position.distance_to(ep)
 			if d <= 0.25:
 				item["state"] = "exit_step"
 				item["step_t"] = 0.0
-				item["step_from"] = entry_p
+				item["step_from"] = ep
 			else:
-				var dir_e: Vector3 = (entry_p - npc.global_position) / d
-				npc.global_position += dir_e * minf(2.3 * delta, d)
-				npc.face_direction(dir_e)
-
+				npc.global_position += ((ep - npc.global_position) / d) * minf(2.3 * delta, d)
 		elif st == "exit_step":
 			item["step_t"] = float(item["step_t"]) + delta * 1.9
-			var t_val: float = clampf(float(item["step_t"]), 0.0, 1.0)
-			var out_p: Vector3 = _dhaba_bus.get_door_outside_pos()
-			npc.global_position = (item["step_from"] as Vector3).lerp(out_p, t_val)
-			npc.face_direction(out_p - (item["step_from"] as Vector3))
-			if t_val >= 1.0:
+			var t_v: float = clampf(float(item["step_t"]), 0.0, 1.0)
+			npc.global_position = (item["step_from"] as Vector3).lerp(_dhaba_bus.get_door_outside_pos(), t_v)
+			if t_v >= 1.0:
 				item["state"] = "walk_to_dhaba"
-
 		elif st == "walk_to_dhaba":
 			if npc.walk_toward(item["spot"], delta, 0.42):
 				item["state"] = "at_dhaba"
-				npc.face_direction(Vector3(1.0, 0.0, 0.0))
-				npc.set_anim_state("idle")
-
+				npc.set_anim_state("sit" if int(item["seat_idx"]) % 2 == 0 else "idle")
 		elif st == "ret_to_door":
-			var out_p: Vector3 = _dhaba_bus.get_door_outside_pos()
-			if npc.walk_toward(out_p, delta, 0.42):
+			if npc.walk_toward(_dhaba_bus.get_door_outside_pos(), delta, 0.42):
 				item["state"] = "ret_step"
 				item["step_t"] = 0.0
 				item["step_from"] = npc.global_position
-
 		elif st == "ret_step":
 			item["step_t"] = float(item["step_t"]) + delta * 2.0
-			var t_val: float = clampf(float(item["step_t"]), 0.0, 1.0)
-			var entry_p: Vector3 = _dhaba_bus.get_door_entry_pos()
-			npc.global_position = (item["step_from"] as Vector3).lerp(entry_p, t_val)
-			npc.face_direction(entry_p - (item["step_from"] as Vector3))
-			if t_val >= 1.0:
+			var t_v: float = clampf(float(item["step_t"]), 0.0, 1.0)
+			npc.global_position = (item["step_from"] as Vector3).lerp(_dhaba_bus.get_door_entry_pos(), t_v)
+			if t_v >= 1.0:
 				item["state"] = "ret_aisle"
-
 		elif st == "ret_aisle":
-			var s_idx: int = int(item["seat_idx"])
-			var aisle_p: Vector3 = _dhaba_bus.get_aisle_world_pos(s_idx)
-			var d: float = npc.global_position.distance_to(aisle_p)
+			var ap: Vector3 = _dhaba_bus.get_aisle_world_pos(int(item["seat_idx"]))
+			var d: float = npc.global_position.distance_to(ap)
 			if d <= 0.25:
-				_seat_npc_inside_bus(npc, _dhaba_bus, s_idx, false)
+				_seat_npc_inside_bus(npc, _dhaba_bus, int(item["seat_idx"]), false)
 				item["state"] = "seated_again"
 			else:
-				var dir_r: Vector3 = (aisle_p - npc.global_position) / d
-				npc.global_position += dir_r * minf(2.5 * delta, d)
-				npc.face_direction(dir_r)
+				npc.global_position += ((ap - npc.global_position) / d) * minf(2.5 * delta, d)
 
 	if all_returned and _dhaba_returning:
 		_dhaba_walkers.clear()
@@ -1440,32 +1145,20 @@ func _update_dhaba_npcs(delta: float) -> void:
 		GameState.dhaba_break_active = false
 		if GameState.door_open and _dhaba_bus.has_method("toggle_door"):
 			_dhaba_bus.toggle_door()
-		GameState.show_toast("Sab sawari wapas baith gayi! Ab Bhopal ki taraf chalo.")
-
-# --- TERMINAL DEBOARDING AT BHOPAL ISBT ---
 
 func start_terminal_deboard(bus_ref: Node3D) -> void:
 	_terminal_bus = bus_ref
 	_terminal_walkers.clear()
 	_terminal_release_timer = 0.15
 	SoundManager.play_trip_complete_voice()
-
 	var seated: Array[Node3D] = bus_ref.get_seated_passengers()
 	for i in range(seated.size()):
 		var npc: Node3D = seated[i]
-		_terminal_walkers.append({
-			"npc": npc,
-			"seat_idx": int(npc.seat_index),
-			"goal": Vector3(20.5 + randf_range(-1.0, 1.5), 0.09, 3182.0 + float(i) * 1.4),
-			"state": "wait_exit",
-			"step_t": 0.0,
-			"step_from": Vector3.ZERO
-		})
+		_terminal_walkers.append({"npc": npc, "seat_idx": int(npc.seat_index), "goal": RoadMath.road_to_world(5415.0 + float(i) * 1.4, 19.5, 0.12), "state": "wait_exit", "step_t": 0.0, "step_from": Vector3.ZERO})
 
 func _update_terminal_npcs(delta: float) -> void:
 	if _terminal_walkers.is_empty() or not is_instance_valid(_terminal_bus):
 		return
-
 	_terminal_release_timer -= delta
 	if _terminal_release_timer <= 0.0:
 		for item in _terminal_walkers:
@@ -1478,34 +1171,30 @@ func _update_terminal_npcs(delta: float) -> void:
 				item["state"] = "exit_aisle"
 				_terminal_release_timer = 0.65
 				break
-
 	for item in _terminal_walkers:
 		var st: String = String(item["state"])
 		var npc: Node3D = item["npc"] as Node3D
 		if st == "exit_aisle":
-			var entry_p: Vector3 = _terminal_bus.get_door_entry_pos()
-			var d: float = npc.global_position.distance_to(entry_p)
+			var ep: Vector3 = _terminal_bus.get_door_entry_pos()
+			var d: float = npc.global_position.distance_to(ep)
 			if d <= 0.25:
 				item["state"] = "exit_step"
 				item["step_t"] = 0.0
-				item["step_from"] = entry_p
+				item["step_from"] = ep
 			else:
-				var dir_e: Vector3 = (entry_p - npc.global_position) / d
-				npc.global_position += dir_e * minf(2.4 * delta, d)
-				npc.face_direction(dir_e)
+				npc.global_position += ((ep - npc.global_position) / d) * minf(2.4 * delta, d)
 		elif st == "exit_step":
 			item["step_t"] = float(item["step_t"]) + delta * 1.9
-			var t_val: float = clampf(float(item["step_t"]), 0.0, 1.0)
-			var out_p: Vector3 = _terminal_bus.get_door_outside_pos()
-			npc.global_position = (item["step_from"] as Vector3).lerp(out_p, t_val)
-			if t_val >= 1.0:
+			var t_v: float = clampf(float(item["step_t"]), 0.0, 1.0)
+			npc.global_position = (item["step_from"] as Vector3).lerp(_terminal_bus.get_door_outside_pos(), t_v)
+			if t_v >= 1.0:
 				item["state"] = "walk_platform"
 		elif st == "walk_platform":
 			if npc.walk_toward(item["goal"], delta, 0.45):
 				item["state"] = "done"
 				npc.set_anim_state("idle")
 
-# --- PRIMITIVE & MATERIAL HELPERS ---
+# --- HELPERS ---
 
 func _mat(col: Color, rough: float = 0.7, met: float = 0.05) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

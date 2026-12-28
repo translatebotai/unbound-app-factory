@@ -5,7 +5,8 @@ const BUS_SCRIPT := preload("res://scripts/bus_controller.gd")
 const TRAFFIC_SCRIPT := preload("res://scripts/traffic_manager.gd")
 const HUD_SCRIPT := preload("res://scripts/hud_controller.gd")
 
-const BUS_START_POS := Vector3(7.6, 0.35, 14.0)
+const BUS_START_Z: float = 22.0
+const BUS_START_LANE_X: float = 7.6
 
 var _world: Node3D
 var _bus: VehicleBody3D
@@ -21,7 +22,8 @@ func _ready() -> void:
 
 	_bus = BUS_SCRIPT.new()
 	_bus.name = "PlayerBus"
-	_bus.position = BUS_START_POS
+	_bus.position = RoadMath.road_to_world(BUS_START_Z, BUS_START_LANE_X, 0.35)
+	_bus.rotation.y = RoadMath.get_road_yaw(BUS_START_Z)
 	add_child(_bus)
 
 	_traffic = TRAFFIC_SCRIPT.new()
