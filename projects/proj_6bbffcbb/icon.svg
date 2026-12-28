@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f2547"/>
+      <stop offset="100%" stop-color="#091529"/>
+    </linearGradient>
+    <linearGradient id="busBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff8c24"/>
+      <stop offset="55%" stop-color="#f26513"/>
+      <stop offset="100%" stop-color="#c94608"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#69b8ff"/>
+      <stop offset="45%" stop-color="#1e4976"/>
+      <stop offset="100%" stop-color="#0e2238"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#bg)" stroke="#ff9d2e" stroke-width="3"/>
+
+  <!-- Road & Stripes -->
+  <rect x="14" y="96" width="100" height="20" rx="8" fill="#1e2430"/>
+  <rect x="61" y="102" width="6" height="10" rx="2" fill="#ffd23f"/>
+
+  <!-- Side Mirrors -->
+  <rect x="17" y="44" width="7" height="18" rx="3" fill="#cfd8e3"/>
+  <rect x="104" y="44" width="7" height="18" rx="3" fill="#cfd8e3"/>
+  <rect x="23" y="49" width="6" height="3" fill="#8b99ab"/>
+  <rect x="99" y="49" width="6" height="3" fill="#8b99ab"/>
+
+  <!-- Tyres -->
+  <rect x="31" y="92" width="14" height="14" rx="4" fill="#11151c"/>
+  <rect x="83" y="92" width="14" height="14" rx="4" fill="#11151c"/>
+
+  <!-- Bus Main Shell -->
+  <rect x="26" y="22" width="76" height="75" rx="13" fill="url(#busBody)" stroke="#fff4e0" stroke-width="2"/>
+
+  <!-- Roof Carrier -->
+  <rect x="38" y="16" width="52" height="6" rx="3" fill="#d9e2ec"/>
+
+  <!-- Destination Board -->
+  <rect x="40" y="27" width="48" height="9" rx="3" fill="#111827"/>
+  <rect x="46" y="30" width="36" height="3" rx="1.5" fill="#ffb703"/>
+
+  <!-- Windshield with Reflection -->
+  <rect x="33" y="40" width="62" height="28" rx="5" fill="url(#glass)" stroke="#e2e8f0" stroke-width="1.5"/>
+  <polygon points="37,42 52,42 40,66 35,66" fill="#ffffff" opacity="0.22"/>
+  <polygon points="56,42 63,42 51,66 44,66" fill="#ffffff" opacity="0.14"/>
+
+  <!-- Cream Waist Stripe -->
+  <rect x="27" y="71" width="74" height="5" fill="#fff7e6"/>
+
+  <!-- Grille & Headlights -->
+  <rect x="50" y="80" width="28" height="9" rx="2" fill="#1f2937"/>
+  <line x1="53" y1="83" x2="75" y2="83" stroke="#9ca3af" stroke-width="1.5"/>
+  <line x1="53" y1="86" x2="75" y2="86" stroke="#9ca3af" stroke-width="1.5"/>
+
+  <circle cx="38" cy="84" r="5.5" fill="#fff3b0" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="90" cy="84" r="5.5" fill="#fff3b0" stroke="#ffffff" stroke-width="1.5"/>
+
+  <!-- Front Bumper -->
+  <rect x="24" y="92" width="80" height="7" rx="3.5" fill="#374151"/>
+</svg>

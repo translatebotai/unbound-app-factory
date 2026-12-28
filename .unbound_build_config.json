@@ -1,7 +1,7 @@
 {
-  "project_dir": "projects\/proj_3cd4e406",
+  "project_dir": "projects\/proj_6bbffcbb",
   "build_mode": "game",
-  "app_name": "Bharat Bus Simulator",
+  "app_name": "BharatBus",
   "duration_frames": "360",
   "workflow": "unbound-godot.yml"
 }

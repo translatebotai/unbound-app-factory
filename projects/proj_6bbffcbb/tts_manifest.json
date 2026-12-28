@@ -1,0 +1,110 @@
+[
+  {
+    "path": "assets/audio/voices/pax_q1.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+4%",
+    "text": "भैया, यह बस भोपाल जाएगी ना?"
+  },
+  {
+    "path": "assets/audio/voices/cond_a1.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+8%",
+    "text": "हाँ भाई साहब, बैठो जल्दी, सीधा भोपाल जाएगी!"
+  },
+  {
+    "path": "assets/audio/voices/pax_q2.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+0%",
+    "text": "भैया, आगे वाले चौराहे पर उतार दोगे क्या?"
+  },
+  {
+    "path": "assets/audio/voices/cond_a2.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+8%",
+    "text": "हाँ हाँ चढ़ जाओ, सब जगह रुकती है, अंदर चलो!"
+  },
+  {
+    "path": "assets/audio/voices/pax_q3.mp3",
+    "voice": "hi-IN-SwaraNeural",
+    "rate": "+2%",
+    "text": "भैया, आगे वाली सीट खाली है क्या?"
+  },
+  {
+    "path": "assets/audio/voices/cond_a3.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+5%",
+    "text": "हाँ दीदी, आगे की सीट खाली है, आराम से बैठ जाओ।"
+  },
+  {
+    "path": "assets/audio/voices/pax_q4.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "-12%",
+    "text": "बेटा, ज़रा आराम से रोकना, मुझे भी भोपाल जाना है।"
+  },
+  {
+    "path": "assets/audio/voices/cond_a4.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+4%",
+    "text": "आइए बाबूजी, आराम से चढ़िए, संभाल के बैठना।"
+  },
+  {
+    "path": "assets/audio/voices/pax_q5.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+10%",
+    "text": "भैया, कॉलेज मोड़ तक का कितना किराया लगेगा?"
+  },
+  {
+    "path": "assets/audio/voices/cond_a5.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+8%",
+    "text": "पैंतालीस रुपये लगेंगे भाई, चलो जल्दी अंदर बैठो!"
+  },
+  {
+    "path": "assets/audio/voices/dhaba_stop.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+4%",
+    "text": "चलो भाइयों, ढाबा आ गया है! दस मिनट का चाय नाश्ता और फ्रेश होने का ब्रेक है, जल्दी आ जाना!"
+  },
+  {
+    "path": "assets/audio/voices/dhaba_call.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+8%",
+    "text": "चलो भाई बैठो जल्दी, गाड़ी निकल रहे हैं, सब लोग अंदर आओ!"
+  },
+  {
+    "path": "assets/audio/voices/dhaba_reply1.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+6%",
+    "text": "हाँ भाई साहब आ रहे हैं, बस आ रहे हैं!"
+  },
+  {
+    "path": "assets/audio/voices/dhaba_reply2.mp3",
+    "voice": "hi-IN-SwaraNeural",
+    "rate": "+6%",
+    "text": "रुको भैया रुको, हम भी आ रहे हैं!"
+  },
+  {
+    "path": "assets/audio/voices/crash_1.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+10%",
+    "text": "अरे भैया देख के चलाओ! सब लोग गिर जाएँगे!"
+  },
+  {
+    "path": "assets/audio/voices/crash_2.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+6%",
+    "text": "आराम से चलाओ ड्राइवर साहब, गाड़ी ठोक दी क्या!"
+  },
+  {
+    "path": "assets/audio/voices/crash_3.mp3",
+    "voice": "hi-IN-SwaraNeural",
+    "rate": "+8%",
+    "text": "अरे धीरे चलाओ भैया, बच्चों को चोट लग जाएगी!"
+  },
+  {
+    "path": "assets/audio/voices/trip_done.mp3",
+    "voice": "hi-IN-MadhurNeural",
+    "rate": "+2%",
+    "text": "भोपाल बस स्टैंड आ गया है भाइयों! अपना सामान देख कर आराम से उतरिए।"
+  }
+]
