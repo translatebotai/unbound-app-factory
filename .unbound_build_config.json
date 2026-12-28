@@ -1,7 +1,7 @@
 {
-  "project_dir": "projects\/proj_080188c7",
+  "project_dir": "projects\/proj_ce70493a",
   "build_mode": "game",
-  "app_name": "Shaitani Haveli 3D",
+  "app_name": "BharatBus",
   "duration_frames": "360",
   "workflow": "unbound-godot.yml"
 }

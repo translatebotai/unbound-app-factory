@@ -1,0 +1,576 @@
+extends CanvasLayer
+
+signal restart_requested
+
+class SteeringWheelControl extends Control:
+	const MAX_ANGLE: float = PI * 1.1
+	var wheel_angle: float = 0.0
+	var steer_value: float = 0.0
+	var _touch_id: int = -1
+	var _prev_angle: float = 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		custom_minimum_size = Vector2(204, 204)
+
+	func _process(delta: float) -> void:
+		if _touch_id == -1 and absf(wheel_angle) > 0.005:
+			wheel_angle = lerpf(wheel_angle, 0.0, clampf(delta * 8.5, 0.0, 1.0))
+			if absf(wheel_angle) < 0.015:
+				wheel_angle = 0.0
+			queue_redraw()
+		steer_value = clampf(-wheel_angle / MAX_ANGLE, -1.0, 1.0)
+
+	func _gui_input(event: InputEvent) -> void:
+		var center: Vector2 = size * 0.5
+		if event is InputEventScreenTouch:
+			var te := event as InputEventScreenTouch
+			if te.pressed and _touch_id == -1:
+				_touch_id = te.index
+				_prev_angle = (te.position - center).angle()
+				accept_event()
+			elif not te.pressed and te.index == _touch_id:
+				_touch_id = -1
+				accept_event()
+		elif event is InputEventScreenDrag:
+			var de := event as InputEventScreenDrag
+			if de.index == _touch_id:
+				var vec: Vector2 = de.position - center
+				if vec.length() > 14.0:
+					var cur_angle: float = vec.angle()
+					var diff: float = wrapf(cur_angle - _prev_angle, -PI, PI)
+					wheel_angle = clampf(wheel_angle + diff, -MAX_ANGLE, MAX_ANGLE)
+					_prev_angle = cur_angle
+					queue_redraw()
+				accept_event()
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.43
+
+		# Soft dark backing disk
+		draw_circle(c, r + 10.0, Color(0.05, 0.08, 0.14, 0.42))
+		# Outer steering rim
+		draw_arc(c, r, 0.0, TAU, 48, Color(0.14, 0.16, 0.20, 0.96), 17.0, true)
+		draw_arc(c, r, 0.0, TAU, 48, Color(0.32, 0.36, 0.42, 0.85), 3.0, true)
+
+		# 3 Spokes rotated by wheel_angle
+		for a_deg in [0.0, 120.0, 240.0]:
+			var ang: float = wheel_angle + deg_to_rad(a_deg + 90.0)
+			var p_end: Vector2 = c + Vector2(cos(ang), sin(ang)) * (r - 6.0)
+			draw_line(c, p_end, Color(0.24, 0.27, 0.33, 0.95), 11.0, true)
+
+		# Top saffron center marker so player clearly sees wheel rotation
+		var top_ang: float = wheel_angle - PI * 0.5
+		var marker_pos: Vector2 = c + Vector2(cos(top_ang), sin(top_ang)) * r
+		draw_circle(marker_pos, 8.5, Color(0.98, 0.52, 0.12, 1.0))
+
+		# Center hub
+		draw_circle(c, 26.0, Color(0.12, 0.15, 0.22, 0.98))
+		draw_arc(c, 26.0, 0.0, TAU, 24, Color(0.95, 0.65, 0.15, 0.95), 3.0, true)
+
+var _bus: Node
+var _world: Node
+
+var _speed_lbl: Label
+var _money_lbl: Label
+var _pax_lbl: Label
+var _dist_lbl: Label
+var _fuel_bar: ProgressBar
+var _health_bar: ProgressBar
+var _toast_panel: PanelContainer
+var _toast_lbl: Label
+var _toast_timer: float = 0.0
+
+var _zone_btn: Button
+var _skip_btn: Button
+var _gear_btn: Button
+var _door_btn: Button
+var _light_btn: Button
+var _mode_btn: Button
+var _ind_l_btn: Button
+var _ind_r_btn: Button
+
+var _steering_wheel: SteeringWheelControl
+var _arrow_box: HBoxContainer
+var _left_held: bool = false
+var _right_held: bool = false
+
+var _finish_overlay: PanelContainer
+var _finish_lbl: Label
+
+var _dhaba_break_active: bool = false
+var _dhaba_boarding_timer: float = 0.0
+
+func setup(bus_ref: Node, world_ref: Node) -> void:
+	_bus = bus_ref
+	_world = world_ref
+	_refresh_hud()
+
+func _ready() -> void:
+	_build_ui()
+	GameState.state_changed.connect(_refresh_hud)
+	GameState.toast_message.connect(_show_toast)
+	GameState.zone_changed.connect(_on_zone_changed)
+	GameState.trip_finished.connect(_on_trip_finished)
+	_refresh_hud()
+
+func _process(delta: float) -> void:
+	if _bus != null:
+		if GameState.use_steering_wheel:
+			_bus.set_steer_input(_steering_wheel.steer_value)
+		else:
+			var btn_steer: float = (1.0 if _left_held else 0.0) - (1.0 if _right_held else 0.0)
+			_bus.set_steer_input(btn_steer)
+
+	if _speed_lbl != null:
+		_speed_lbl.text = "%d km/h" % int(roundf(GameState.speed_kmh))
+	if _dist_lbl != null:
+		var km_left: float = GameState.distance_remaining / 1000.0
+		_dist_lbl.text = "CITY B: %.2f km" % km_left
+
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0 and _toast_panel != null:
+			_toast_panel.visible = false
+
+	if _dhaba_boarding_timer > 0.0:
+		_dhaba_boarding_timer -= delta
+		if _dhaba_boarding_timer <= 0.0:
+			_finish_dhaba_break()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _bus != null and event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		var vp_w: float = get_viewport().get_visible_rect().size.x
+		# Allow free-look camera orbit on right 65% of screen
+		if drag.position.x > vp_w * 0.35:
+			_bus.add_camera_drag(drag.relative.x, drag.relative.y)
+
+func _build_ui() -> void:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# --- TOP-LEFT STATS PANEL ---
+	var stats_panel := PanelContainer.new()
+	stats_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_panel.anchor_left = 0.0
+	stats_panel.anchor_top = 0.0
+	stats_panel.offset_left = 18.0
+	stats_panel.offset_top = 14.0
+	stats_panel.offset_right = 285.0
+	stats_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.06, 0.09, 0.15, 0.78), 12, Color(1.0, 1.0, 1.0, 0.14)))
+	root.add_child(stats_panel)
+
+	var stats_vb := VBoxContainer.new()
+	stats_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_vb.add_theme_constant_override("separation", 5)
+	stats_panel.add_child(stats_vb)
+
+	var top_row := HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_theme_constant_override("separation", 14)
+	stats_vb.add_child(top_row)
+
+	_speed_lbl = _make_label("0 km/h", 22, Color(0.98, 0.85, 0.25))
+	top_row.add_child(_speed_lbl)
+	_money_lbl = _make_label("₹500", 20, Color(0.35, 0.95, 0.50))
+	top_row.add_child(_money_lbl)
+	_pax_lbl = _make_label("Pax: 0/32", 16, Color(0.88, 0.92, 0.98))
+	top_row.add_child(_pax_lbl)
+
+	_fuel_bar = _make_bar(Color(0.96, 0.58, 0.12), "DIESEL")
+	stats_vb.add_child(_fuel_bar)
+
+	_health_bar = _make_bar(Color(0.22, 0.84, 0.42), "BUS HEALTH")
+	stats_vb.add_child(_health_bar)
+
+	# --- TOP-CENTER DISTANCE + TOAST + CONTEXT ACTION ---
+	var center_vb := VBoxContainer.new()
+	center_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_vb.anchor_left = 0.5
+	center_vb.anchor_right = 0.5
+	center_vb.anchor_top = 0.0
+	center_vb.offset_left = -210.0
+	center_vb.offset_right = 210.0
+	center_vb.offset_top = 14.0
+	center_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	center_vb.add_theme_constant_override("separation", 8)
+	root.add_child(center_vb)
+
+	var dist_panel := PanelContainer.new()
+	dist_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dist_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.18, 0.34, 0.82), 10, Color(0.35, 0.72, 1.0, 0.35)))
+	center_vb.add_child(dist_panel)
+
+	_dist_lbl = _make_label("CITY B: 2.40 km", 18, Color(0.96, 0.98, 1.0))
+	_dist_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dist_panel.add_child(_dist_lbl)
+
+	_toast_panel = PanelContainer.new()
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.visible = false
+	_toast_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.10, 0.12, 0.18, 0.92), 10, Color(0.98, 0.65, 0.15, 0.85)))
+	center_vb.add_child(_toast_panel)
+
+	_toast_lbl = _make_label("", 16, Color(1.0, 0.96, 0.85))
+	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_panel.add_child(_toast_lbl)
+
+	_zone_btn = _make_button("ACTION", Color(0.12, 0.62, 0.28), Vector2(280, 50), 17)
+	_zone_btn.visible = false
+	_zone_btn.pressed.connect(_on_zone_action_pressed)
+	center_vb.add_child(_zone_btn)
+
+	_skip_btn = _make_button("SKIP WAIT (CHALO AAGE)", Color(0.85, 0.45, 0.10), Vector2(250, 44), 16)
+	_skip_btn.visible = false
+	_skip_btn.pressed.connect(_finish_dhaba_break)
+	center_vb.add_child(_skip_btn)
+
+	# --- TOP-RIGHT UTILITY BAR ---
+	var util_box := HBoxContainer.new()
+	util_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	util_box.anchor_left = 1.0
+	util_box.anchor_right = 1.0
+	util_box.anchor_top = 0.0
+	util_box.offset_left = -435.0
+	util_box.offset_right = -16.0
+	util_box.offset_top = 14.0
+	util_box.alignment = BoxContainer.ALIGNMENT_END
+	util_box.add_theme_constant_override("separation", 6)
+	root.add_child(util_box)
+
+	_ind_l_btn = _make_button("< IND", Color(0.22, 0.26, 0.34), Vector2(64, 44), 14)
+	_ind_l_btn.pressed.connect(func(): if _bus: _bus.toggle_indicator(-1))
+	util_box.add_child(_ind_l_btn)
+
+	_ind_r_btn = _make_button("IND >", Color(0.22, 0.26, 0.34), Vector2(64, 44), 14)
+	_ind_r_btn.pressed.connect(func(): if _bus: _bus.toggle_indicator(1))
+	util_box.add_child(_ind_r_btn)
+
+	_light_btn = _make_button("LIGHT", Color(0.22, 0.26, 0.34), Vector2(68, 44), 14)
+	_light_btn.pressed.connect(func(): if _bus: _bus.toggle_headlights())
+	util_box.add_child(_light_btn)
+
+	var cam_btn := _make_button("CAM", Color(0.18, 0.34, 0.56), Vector2(60, 44), 14)
+	cam_btn.pressed.connect(func(): if _bus: _bus.cycle_camera())
+	util_box.add_child(cam_btn)
+
+	_mode_btn = _make_button("WHEEL", Color(0.25, 0.30, 0.40), Vector2(72, 44), 13)
+	_mode_btn.pressed.connect(_toggle_steer_mode)
+	util_box.add_child(_mode_btn)
+
+	var rst_btn := _make_button("RESET", Color(0.62, 0.18, 0.18), Vector2(66, 44), 13)
+	rst_btn.pressed.connect(func(): restart_requested.emit())
+	util_box.add_child(rst_btn)
+
+	# --- BOTTOM-LEFT STEERING WHEEL / ARROW BUTTONS ---
+	_steering_wheel = SteeringWheelControl.new()
+	_steering_wheel.anchor_left = 0.0
+	_steering_wheel.anchor_top = 1.0
+	_steering_wheel.anchor_bottom = 1.0
+	_steering_wheel.offset_left = 26.0
+	_steering_wheel.offset_top = -228.0
+	_steering_wheel.offset_right = 230.0
+	_steering_wheel.offset_bottom = -24.0
+	root.add_child(_steering_wheel)
+
+	_arrow_box = HBoxContainer.new()
+	_arrow_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arrow_box.visible = false
+	_arrow_box.anchor_left = 0.0
+	_arrow_box.anchor_top = 1.0
+	_arrow_box.anchor_bottom = 1.0
+	_arrow_box.offset_left = 24.0
+	_arrow_box.offset_top = -126.0
+	_arrow_box.offset_right = 260.0
+	_arrow_box.offset_bottom = -26.0
+	_arrow_box.add_theme_constant_override("separation", 16)
+	root.add_child(_arrow_box)
+
+	var left_btn := _make_button("LEFT", Color(0.16, 0.22, 0.32), Vector2(108, 96), 20)
+	left_btn.button_down.connect(func(): _left_held = true)
+	left_btn.button_up.connect(func(): _left_held = false)
+	_arrow_box.add_child(left_btn)
+
+	var right_btn := _make_button("RIGHT", Color(0.16, 0.22, 0.32), Vector2(108, 96), 20)
+	right_btn.button_down.connect(func(): _right_held = true)
+	right_btn.button_up.connect(func(): _right_held = false)
+	_arrow_box.add_child(right_btn)
+
+	# --- BOTTOM-RIGHT PEDALS, HORNS, DOOR & GEAR ---
+	var right_cluster := VBoxContainer.new()
+	right_cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_cluster.anchor_left = 1.0
+	right_cluster.anchor_right = 1.0
+	right_cluster.anchor_top = 1.0
+	right_cluster.anchor_bottom = 1.0
+	right_cluster.offset_left = -360.0
+	right_cluster.offset_right = -20.0
+	right_cluster.offset_top = -258.0
+	right_cluster.offset_bottom = -20.0
+	right_cluster.alignment = BoxContainer.ALIGNMENT_END
+	right_cluster.add_theme_constant_override("separation", 10)
+	root.add_child(right_cluster)
+
+	# Upper row: Door, Gear, Normal Horn, Pressure Horn
+	var action_row := HBoxContainer.new()
+	action_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	action_row.alignment = BoxContainer.ALIGNMENT_END
+	action_row.add_theme_constant_override("separation", 8)
+	right_cluster.add_child(action_row)
+
+	_door_btn = _make_button("DOOR", Color(0.18, 0.44, 0.62), Vector2(74, 54), 15)
+	_door_btn.pressed.connect(_on_door_pressed)
+	action_row.add_child(_door_btn)
+
+	_gear_btn = _make_button("GEAR: D", Color(0.24, 0.30, 0.38), Vector2(82, 54), 15)
+	_gear_btn.pressed.connect(_on_gear_pressed)
+	action_row.add_child(_gear_btn)
+
+	var horn_btn := _make_button("HORN", Color(0.74, 0.56, 0.12), Vector2(74, 54), 15)
+	horn_btn.button_down.connect(func(): SoundManager.play_horn(false))
+	horn_btn.button_up.connect(func(): SoundManager.stop_horn())
+	action_row.add_child(horn_btn)
+
+	var p_horn_btn := _make_button("DESI\nHORN", Color(0.92, 0.42, 0.08), Vector2(82, 54), 13)
+	p_horn_btn.button_down.connect(_on_pressure_horn_down)
+	p_horn_btn.button_up.connect(func(): SoundManager.stop_horn())
+	action_row.add_child(p_horn_btn)
+
+	# Lower row: Brake & Accelerator pedals
+	var pedal_row := HBoxContainer.new()
+	pedal_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pedal_row.alignment = BoxContainer.ALIGNMENT_END
+	pedal_row.add_theme_constant_override("separation", 16)
+	right_cluster.add_child(pedal_row)
+
+	var brake_btn := _make_button("BRAKE", Color(0.78, 0.18, 0.18), Vector2(118, 122), 20)
+	brake_btn.button_down.connect(func(): if _bus: _bus.set_brake_input(1.0))
+	brake_btn.button_up.connect(func(): if _bus: _bus.set_brake_input(0.0))
+	pedal_row.add_child(brake_btn)
+
+	var accel_btn := _make_button("RACE", Color(0.14, 0.64, 0.30), Vector2(118, 152), 22)
+	accel_btn.button_down.connect(func(): if _bus: _bus.set_throttle_input(1.0))
+	accel_btn.button_up.connect(func(): if _bus: _bus.set_throttle_input(0.0))
+	pedal_row.add_child(accel_btn)
+
+	# --- TRIP COMPLETE OVERLAY ---
+	_finish_overlay = PanelContainer.new()
+	_finish_overlay.visible = false
+	_finish_overlay.anchor_left = 0.5
+	_finish_overlay.anchor_right = 0.5
+	_finish_overlay.anchor_top = 0.5
+	_finish_overlay.anchor_bottom = 0.5
+	_finish_overlay.offset_left = -230.0
+	_finish_overlay.offset_right = 230.0
+	_finish_overlay.offset_top = -120.0
+	_finish_overlay.offset_bottom = 120.0
+	_finish_overlay.add_theme_stylebox_override("panel", _make_box_style(Color(0.06, 0.10, 0.18, 0.95), 18, Color(0.25, 0.92, 0.45, 0.9)))
+	root.add_child(_finish_overlay)
+
+	var f_vb := VBoxContainer.new()
+	f_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	f_vb.add_theme_constant_override("separation", 16)
+	_finish_overlay.add_child(f_vb)
+
+	var title_lbl := _make_label("TRIP COMPLETE!", 28, Color(0.35, 0.96, 0.50))
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	f_vb.add_child(title_lbl)
+
+	_finish_lbl = _make_label("City B Terminal pahunch gaye!", 18, Color(0.95, 0.96, 1.0))
+	_finish_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_finish_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	f_vb.add_child(_finish_lbl)
+
+	var again_btn := _make_button("NEW TRIP SHURU KARO", Color(0.14, 0.62, 0.30), Vector2(260, 52), 18)
+	again_btn.pressed.connect(func():
+		_finish_overlay.visible = false
+		restart_requested.emit()
+	)
+	f_vb.add_child(again_btn)
+
+# --- BUTTON & ZONE HANDLERS ---
+
+func _toggle_steer_mode() -> void:
+	GameState.use_steering_wheel = not GameState.use_steering_wheel
+	_steering_wheel.visible = GameState.use_steering_wheel
+	_arrow_box.visible = not GameState.use_steering_wheel
+	_left_held = false
+	_right_held = false
+	_mode_btn.text = "WHEEL" if GameState.use_steering_wheel else "BTNS"
+
+func _on_gear_pressed() -> void:
+	if _bus == null:
+		return
+	_bus.toggle_reverse()
+	_gear_btn.text = "GEAR: R" if _bus.reverse_gear else "GEAR: D"
+
+func _on_door_pressed() -> void:
+	if _bus == null:
+		return
+	_bus.toggle_door()
+	if GameState.current_zone == "dhaba" and GameState.door_open and not _dhaba_break_active:
+		_start_dhaba_break()
+
+func _on_pressure_horn_down() -> void:
+	SoundManager.play_horn(true)
+	if _dhaba_break_active and _dhaba_boarding_timer <= 0.0:
+		_dhaba_boarding_timer = 3.0
+		GameState.show_toast("Desi Horn baj gaya! Passengers wapas bus mein chadh rahe hain...")
+
+func _start_dhaba_break() -> void:
+	_dhaba_break_active = true
+	if _world != null and _world.has_method("set_dhaba_passengers_outside"):
+		_world.set_dhaba_passengers_outside(true)
+	_skip_btn.visible = true
+	GameState.show_toast("Dhaba Chai Break! Wapas bulane ke liye DESI HORN bajao ya SKIP dabao.")
+
+func _finish_dhaba_break() -> void:
+	_dhaba_break_active = false
+	_dhaba_boarding_timer = 0.0
+	_skip_btn.visible = false
+	if _world != null and _world.has_method("set_dhaba_passengers_outside"):
+		_world.set_dhaba_passengers_outside(false)
+	if GameState.door_open and _bus != null:
+		_bus.toggle_door()
+	GameState.show_toast("Sab passengers wapas baith gaye! Ab highway par aage badho.")
+
+func _on_zone_changed(zone_id: String) -> void:
+	if zone_id == "":
+		_zone_btn.visible = false
+		return
+	_zone_btn.visible = true
+	match zone_id:
+		"petrol_pump":
+			_zone_btn.text = "FILL DIESEL (HP PUMP)"
+		"repair_shop":
+			_zone_btn.text = "REPAIR BUS (MECHANIC)"
+		"dhaba":
+			_zone_btn.text = "DHABA TEA BREAK (DOOR KHOLO)"
+		"city_b_terminal":
+			_zone_btn.text = "COMPLETE TRIP (CITY B)"
+		_:
+			_zone_btn.text = "BOARD PASSENGERS"
+	GameState.show_toast(GameState.current_zone_label)
+
+func _on_zone_action_pressed() -> void:
+	if GameState.speed_kmh > 7.0:
+		GameState.show_toast("Pehle bus ko poori tarah roko!")
+		return
+	var z: String = GameState.current_zone
+	match z:
+		"petrol_pump":
+			if GameState.refill_fuel():
+				SoundManager.play_sfx("fuel_fill", -2.0)
+		"repair_shop":
+			if GameState.repair_bus():
+				SoundManager.play_sfx("repair_sfx", -2.0)
+		"dhaba":
+			if not _dhaba_break_active:
+				if not GameState.door_open and _bus != null:
+					_bus.toggle_door()
+				_start_dhaba_break()
+			else:
+				_finish_dhaba_break()
+		"city_b_terminal":
+			if not GameState.door_open and _bus != null:
+				_bus.toggle_door()
+			GameState.complete_trip()
+		_:
+			if not GameState.door_open and _bus != null:
+				_bus.toggle_door()
+			if _world != null and _world.has_method("consume_stop_passengers"):
+				var count: int = _world.consume_stop_passengers(z)
+				if count > 0:
+					GameState.board_passengers(count, 45)
+				else:
+					GameState.show_toast("Yahan ke saare passengers chadh chuke hain! Door band karke chalo.")
+
+func _on_trip_finished(earnings: int) -> void:
+	_finish_lbl.text = "Badhai ho! Tum City B Terminal pahunch gaye.\nTrip Earnings: +₹%d  |  Total Balance: ₹%d" % [earnings, GameState.money]
+	_finish_overlay.visible = true
+
+func _show_toast(msg: String) -> void:
+	if _toast_lbl == null or _toast_panel == null:
+		return
+	_toast_lbl.text = msg
+	_toast_panel.visible = true
+	_toast_timer = 3.8
+
+func _refresh_hud() -> void:
+	if _money_lbl != null:
+		_money_lbl.text = "₹%d" % GameState.money
+	if _pax_lbl != null:
+		_pax_lbl.text = "Pax: %d/%d" % [GameState.passengers, GameState.max_passengers]
+	if _fuel_bar != null:
+		_fuel_bar.value = GameState.fuel
+	if _health_bar != null:
+		_health_bar.value = GameState.health
+	if _door_btn != null:
+		_door_btn.text = "CLOSE" if GameState.door_open else "DOOR"
+	if _light_btn != null:
+		_light_btn.text = "LGT ON" if GameState.headlights_on else "LIGHT"
+	if _ind_l_btn != null:
+		_ind_l_btn.modulate = Color(1.0, 0.78, 0.25) if GameState.indicator_state == -1 else Color.WHITE
+	if _ind_r_btn != null:
+		_ind_r_btn.modulate = Color(1.0, 0.78, 0.25) if GameState.indicator_state == 1 else Color.WHITE
+
+# --- UI STYLING HELPERS ---
+
+func _make_label(txt: String, fsize: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", fsize)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+func _make_bar(fill_col: Color, label_txt: String) -> ProgressBar:
+	var pb := ProgressBar.new()
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pb.min_value = 0.0
+	pb.max_value = 100.0
+	pb.value = 100.0
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(240, 18)
+	pb.add_theme_stylebox_override("background", _make_box_style(Color(0.14, 0.16, 0.22, 0.9), 6, Color(1, 1, 1, 0.1)))
+	pb.add_theme_stylebox_override("fill", _make_box_style(fill_col, 6, Color.TRANSPARENT))
+
+	var lbl := _make_label(label_txt, 11, Color(1.0, 1.0, 1.0, 0.92))
+	lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pb.add_child(lbl)
+	return pb
+
+func _make_button(txt: String, col: Color, min_sz: Vector2, fsize: int) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = min_sz
+	b.add_theme_font_size_override("font_size", fsize)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_stylebox_override("normal", _make_box_style(col, 12, Color(1.0, 1.0, 1.0, 0.25)))
+	b.add_theme_stylebox_override("hover", _make_box_style(col.lightened(0.1), 12, Color(1.0, 1.0, 1.0, 0.4)))
+	b.add_theme_stylebox_override("pressed", _make_box_style(col.darkened(0.2), 12, Color(1.0, 1.0, 1.0, 0.55)))
+	return b
+
+func _make_box_style(bg: Color, radius: int, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.corner_radius_bottom_left = radius
+	sb.corner_radius_bottom_right = radius
+	if border.a > 0.0:
+		sb.border_color = border
+		sb.set_border_width_all(2)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb
