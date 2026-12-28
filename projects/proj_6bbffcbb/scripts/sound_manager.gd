@@ -111,27 +111,85 @@ func _process(delta: float) -> void:
 
 	_process_voice_queue(delta)
 
+func _load_audio_safe(path: String, loop_audio: bool = false) -> AudioStream:
+	# 1. Agar Godot .import cache maujood hai, toh normal load() safe hai
+	if FileAccess.file_exists(path + ".import") and ResourceLoader.exists(path):
+		var res: Resource = load(path)
+		if res is AudioStream:
+			if loop_audio and res is AudioStreamOggVorbis:
+				(res as AudioStreamOggVorbis).loop = true
+			elif loop_audio and res is AudioStreamMP3:
+				(res as AudioStreamMP3).loop = true
+			return res as AudioStream
+
+	# 2. Warna raw file bytes se seedha AudioStream banao (Zero ResourceLoader error!)
+	if FileAccess.file_exists(path):
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+		if bytes.size() > 128:
+			# Ogg ("OggS")
+			if bytes[0] == 79 and bytes[1] == 103 and bytes[2] == 103 and bytes[3] == 83:
+				var ogg: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_buffer(bytes)
+				if ogg != null:
+					ogg.loop = loop_audio
+					return ogg
+			# WAV ("RIFF")
+			elif bytes[0] == 82 and bytes[1] == 73 and bytes[2] == 70 and bytes[3] == 70:
+				return _parse_pcm_wav(bytes, loop_audio)
+			# MP3 (ID3 / MPEG frame)
+			else:
+				var mp3 := AudioStreamMP3.new()
+				mp3.data = bytes
+				mp3.loop = loop_audio
+				return mp3
+	return null
+
+func _parse_pcm_wav(bytes: PackedByteArray, loop_audio: bool) -> AudioStreamWAV:
+	if bytes.size() < 44:
+		return null
+	var channels: int = bytes.decode_u16(22)
+	var sample_rate: int = bytes.decode_u32(24)
+	var bits: int = bytes.decode_u16(34)
+	if bits != 16 or sample_rate <= 0:
+		return null
+	var offset: int = 12
+	while offset + 8 <= bytes.size():
+		var chunk_id: String = bytes.slice(offset, offset + 4).get_string_from_ascii()
+		var chunk_size: int = bytes.decode_u32(offset + 4)
+		offset += 8
+		if chunk_size <= 0:
+			break
+		if chunk_id == "data":
+			var end_idx: int = mini(offset + chunk_size, bytes.size())
+			var wav := AudioStreamWAV.new()
+			wav.format = AudioStreamWAV.FORMAT_16_BITS
+			wav.mix_rate = sample_rate
+			wav.stereo = (channels >= 2)
+			wav.data = bytes.slice(offset, end_idx)
+			if loop_audio:
+				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				wav.loop_begin = 0
+				wav.loop_end = wav.data.size() / (2 * maxi(1, channels))
+			return wav
+		offset += chunk_size
+	return null
+
 func _load_all_streams() -> void:
 	for key in AUDIO_FILES.keys():
 		var k: String = String(key)
 		var path: String = String(AUDIO_FILES[k])
-		if ResourceLoader.exists(path):
-			var stream: AudioStream = load(path)
-			if stream != null:
-				if k == "engine" and stream is AudioStreamOggVorbis:
-					(stream as AudioStreamOggVorbis).loop = true
-				_streams[k] = stream
-				continue
-		_streams[k] = _make_fallback_tone(k)
+		var stream: AudioStream = _load_audio_safe(path, k == "engine")
+		if stream != null:
+			_streams[k] = stream
+		else:
+			_streams[k] = _make_fallback_tone(k)
 
 func _load_voice_streams() -> void:
 	for key in VOICE_FILES.keys():
 		var k: String = String(key)
 		var path: String = String(VOICE_FILES[k])
-		if ResourceLoader.exists(path):
-			var stream: AudioStream = load(path)
-			if stream != null:
-				_voice_streams[k] = stream
+		var stream: AudioStream = _load_audio_safe(path, false)
+		if stream != null:
+			_voice_streams[k] = stream
 
 func start_engine() -> void:
 	if _streams.has("engine"):
@@ -262,7 +320,6 @@ func _process_voice_queue(delta: float) -> void:
 # --- PROCEDURAL AUDIO SYNTHESIZERS (BELL, BUMP & FALLBACKS) ---
 
 func _make_conductor_bell_wav() -> AudioStreamWAV:
-	# Crisp metallic "Tring-Tring!" double bell
 	var sr: int = 22050
 	var dur: float = 0.46
 	var frames: int = int(float(sr) * dur)
