@@ -4,9 +4,11 @@ const TexGen = preload("res://scripts/texgen.gd")
 const Rig = preload("res://scripts/rig.gd")
 const Session = preload("res://scripts/session.gd")
 const Hud = preload("res://scripts/hud.gd")
+const CamRig = preload("res://scripts/camrig.gd")
 
 var session
 var hud
+var camrig
 var moan_player: AudioStreamPlayer
 var slap_player: AudioStreamPlayer
 var pee_particles: CPUParticles3D
@@ -28,21 +30,27 @@ func _ready() -> void:
 	add_child(m["root"])
 	add_child(f["root"])
 
-	var cam := Camera3D.new()
-	cam.fov = 60
-	cam.current = true
-	cam.global_position = Vector3(-2.5, 1.55, 1.4)
-	add_child(cam)
-	var torch := SpotLight3D.new()
-	torch.spot_range = 9.0
-	torch.spot_angle = 46.0
-	torch.light_energy = 2.4
-	torch.light_color = Color(1.0, 0.9, 0.78)
-	torch.shadow_enabled = true
-	torch.shadow_bias = 0.05
-	torch.shadow_normal_bias = 2.0
-	torch.position = Vector3(0, 0, 0.3)
-	cam.add_child(torch)
+	camrig = CamRig.new()
+	add_child(camrig)
+
+	var key := SpotLight3D.new()
+	key.spot_range = 7.0
+	key.spot_angle = 42.0
+	key.light_energy = 2.2
+	key.light_color = Color(1.0, 0.92, 0.82)
+	key.shadow_enabled = true
+	key.shadow_bias = 0.05
+	key.shadow_normal_bias = 2.0
+	key.position = Vector3(0.3, 0.12, 0.2)
+	camrig.camera.add_child(key)
+
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(1.4, 1.9, 1.4)
+	rim.light_color = Color(0.55, 0.70, 1.0)
+	rim.light_energy = 1.4
+	rim.omni_range = 5.0
+	rim.shadow_enabled = false
+	add_child(rim)
 
 	session = Session.new()
 	add_child(session)
@@ -56,7 +64,7 @@ func _ready() -> void:
 	hud.thrust_released.connect(session.release_thrust)
 
 	_build_pee_jet(m)
-	session.setup(self, cam, m, f)
+	session.setup(self, camrig, m, f)
 
 func _kill_node(n: Node) -> void:
 	if is_instance_valid(n):
@@ -68,11 +76,11 @@ func _setup_env() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.03, 0.03, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.20, 0.17, 0.22)
-	env.ambient_light_energy = 0.5
+	env.ambient_light_color = Color(0.22, 0.19, 0.24)
+	env.ambient_light_energy = 0.62
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.06, 0.05, 0.08)
-	env.fog_density = 0.028
+	env.fog_density = 0.026
 	env.volumetric_fog_enabled = false
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
@@ -121,44 +129,68 @@ func _build_room() -> void:
 
 	var sheet_m: StandardMaterial3D = TexGen.mat("sheet", 2.0)
 	var blank_m: StandardMaterial3D = TexGen.mat("blanket", 2.0)
-	for p in [Vector3(-0.75, 0.55, -1.25), Vector3(0.75, 0.55, -1.25), Vector3(-0.75, 0.55, 1.25), Vector3(0.75, 0.55, 1.25)]:
+
+	var bed_body := StaticBody3D.new()
+	add_child(bed_body)
+	var bcs := CollisionShape3D.new()
+	var bsh := BoxShape3D.new()
+	bsh.size = Vector3(1.9, 0.78, 2.3)
+	bcs.shape = bsh
+	bcs.position = Vector3(0, 0.39, 0)
+	bed_body.add_child(bcs)
+
+	for p in [Vector3(-0.82, 0.28, -1.02), Vector3(0.82, 0.28, -1.02), Vector3(-0.82, 0.28, 1.02), Vector3(0.82, 0.28, 1.02)]:
 		var post := MeshInstance3D.new()
 		var pc := CylinderMesh.new()
 		pc.top_radius = 0.05
 		pc.bottom_radius = 0.05
-		pc.height = 1.1
+		pc.height = 1.15
 		post.mesh = pc
 		post.material_override = wood_m
 		post.position = p
 		add_child(post)
+		var finial := MeshInstance3D.new()
+		var fs := SphereMesh.new()
+		fs.radius = 0.07
+		fs.height = 0.14
+		finial.mesh = fs
+		finial.material_override = wood_m
+		finial.position = p + Vector3(0, 0.60, 0)
+		add_child(finial)
 
-	_mat_box(Vector3(0, 0.38, -0.2), Vector3(1.7, 0.2, 2.6), wood_m)
+	_mat_box(Vector3(0, 0.26, 0), Vector3(1.8, 0.18, 2.2), wood_m)
+	_mat_box(Vector3(0, 0.36, 0), Vector3(1.86, 0.06, 2.24), wood_m, false)
+
 	var sm := MeshInstance3D.new()
 	var sbm := BoxMesh.new()
-	sbm.size = Vector3(1.62, 0.24, 2.5)
+	sbm.size = Vector3(1.74, 0.24, 2.14)
 	sm.mesh = sbm
 	sm.material_override = sheet_m
-	sm.position = Vector3(0, 0.58, -0.2)
+	sm.position = Vector3(0, 0.47, 0)
 	add_child(sm)
+
 	var bl := MeshInstance3D.new()
 	var bbm := BoxMesh.new()
-	bbm.size = Vector3(1.6, 0.12, 1.3)
+	bbm.size = Vector3(1.76, 0.09, 1.15)
 	bl.mesh = bbm
 	bl.material_override = blank_m
-	bl.position = Vector3(0, 0.70, 0.35)
+	bl.position = Vector3(0, 0.60, -0.42)
 	add_child(bl)
-	for px in [-0.4, 0.4]:
+
+	for px in [-0.42, 0.42]:
 		var pil := MeshInstance3D.new()
 		var pm := BoxMesh.new()
-		pm.size = Vector3(0.6, 0.16, 0.36)
+		pm.size = Vector3(0.62, 0.13, 0.34)
 		pil.mesh = pm
 		pil.material_override = sheet_m
-		pil.position = Vector3(px, 0.72, -1.05)
+		pil.position = Vector3(px, 0.62, 0.84)
 		add_child(pil)
 
-	_mat_box(Vector3(-1.6, 0.32, -1.3), Vector3(0.6, 0.64, 0.6), wood_m)
+	_mat_box(Vector3(0, 0.72, 1.13), Vector3(1.9, 0.62, 0.08), wood_m)
+
+	_mat_box(Vector3(-1.75, 0.32, -1.55), Vector3(0.6, 0.64, 0.6), wood_m)
 	var lamp := OmniLight3D.new()
-	lamp.position = Vector3(-1.6, 0.95, -1.3)
+	lamp.position = Vector3(-1.75, 0.95, -1.55)
 	lamp.light_color = Color(1.0, 0.72, 0.42)
 	lamp.light_energy = 2.6
 	lamp.omni_range = 6.0
@@ -171,7 +203,7 @@ func _build_room() -> void:
 	sc.height = 0.26
 	shade.mesh = sc
 	shade.material_override = wood_m
-	shade.position = Vector3(-1.6, 0.9, -1.3)
+	shade.position = Vector3(-1.75, 0.9, -1.55)
 	add_child(shade)
 
 	_mat_box(Vector3(3.5, 1.1, -2.4), Vector3(0.8, 2.2, 1.6), wood_m)
@@ -198,7 +230,7 @@ func _build_room() -> void:
 	rmat.albedo_color = Color(0.28, 0.10, 0.16)
 	rmat.roughness = 0.95
 	rug.material_override = rmat
-	rug.position = Vector3(0.2, 0.02, 1.6)
+	rug.position = Vector3(0.2, 0.02, 2.4)
 	add_child(rug)
 
 	var glass := MeshInstance3D.new()

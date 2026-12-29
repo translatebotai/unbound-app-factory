@@ -1,196 +1,200 @@
 extends RefCounted
 
-static func _m(c: Color, r := 0.6) -> StandardMaterial3D:
+const ML = preload("res://scripts/meshlib.gd")
+const TexGen = preload("res://scripts/texgen.gd")
+
+static func _skin_mat(tex: Dictionary) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex["a"]
+	m.roughness_texture = tex["r"]
+	m.roughness = 0.9
+	m.metallic_specular = 0.45
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+static func _flat(c: Color, r := 0.6) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = r
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
-static func _p(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation_degrees = rot
-	mi.scale = scl
-	parent.add_child(mi)
-	return mi
-
-static func _cyl(r: float, h: float) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = r
-	c.bottom_radius = r * 0.92
-	c.height = h
-	return c
-
-static func _sph(r: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0
-	s.radial_segments = 12
-	s.rings = 6
-	return s
-
-static func _box(s: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = s
-	return b
-
-# ---------------------------------------------------------------- MALE
 static func build_male() -> Dictionary:
 	var d := {}
-	var skin := _m(Color(0.80, 0.62, 0.50), 0.55)
-	var hair := _m(Color(0.09, 0.07, 0.06), 0.85)
-	var eye := _m(Color(0.10, 0.12, 0.16), 0.15)
-	var cock := _m(Color(0.84, 0.60, 0.53), 0.42)
-	var glans := _m(Color(0.87, 0.55, 0.52), 0.38)
+	var skin := _skin_mat(TexGen.skin(Color(0.82, 0.64, 0.52)))
+	var hair := _flat(Color(0.08, 0.06, 0.05), 0.85)
+	var eye := _flat(Color(0.09, 0.11, 0.15), 0.1)
+	var cock_m := _skin_mat(TexGen.skin_veined(Color(0.80, 0.56, 0.50)))
 
 	var root := Node3D.new()
 	d["root"] = root
 	var hips := Node3D.new()
-	hips.position = Vector3(0, 0.95, 0)
+	hips.position = Vector3(0, 0.98, 0)
 	root.add_child(hips)
 	d["hips"] = hips
-	_p(hips, _box(Vector3(0.26, 0.16, 0.19)), skin, Vector3.ZERO)
+	ML.mesh_node(hips, ML.lathe([Vector2(0.03, -0.08), Vector2(0.14, -0.04), Vector2(0.165, 0.03), Vector2(0.15, 0.12), Vector2(0.12, 0.17)], 18), skin)
 	var spine := Node3D.new()
-	spine.position = Vector3(0, 0.06, 0)
+	spine.position = Vector3(0, 0.14, 0)
 	hips.add_child(spine)
 	d["spine"] = spine
-	_p(spine, _cyl(0.115, 0.24), skin, Vector3(0, 0.12, 0))
-	_p(spine, _box(Vector3(0.33, 0.24, 0.19)), skin, Vector3(0, 0.33, 0))
-	_p(spine, _sph(0.065), skin, Vector3(0.085, 0.32, 0.10))
-	_p(spine, _sph(0.065), skin, Vector3(-0.085, 0.32, 0.10))
-	_p(spine, _cyl(0.045, 0.09), skin, Vector3(0, 0.47, 0))
+	ML.mesh_node(spine, ML.lathe([Vector2(0.115, 0.0), Vector2(0.125, 0.06), Vector2(0.15, 0.16), Vector2(0.175, 0.26), Vector2(0.155, 0.33), Vector2(0.11, 0.38)], 20), skin)
+	ML.mesh_node(spine, ML.ellipsoid(0.085, 0.055, 0.035), skin, Vector3(0.075, 0.26, 0.10))
+	ML.mesh_node(spine, ML.ellipsoid(0.085, 0.055, 0.035), skin, Vector3(-0.075, 0.26, 0.10))
+	var chest := Node3D.new()
+	chest.position = Vector3(0, 0.27, 0)
+	spine.add_child(chest)
+	d["chest"] = chest
+	ML.mesh_node(chest, ML.lathe([Vector2(0.085, 0.0), Vector2(0.055, 0.06), Vector2(0.052, 0.12)], 14), skin)
 	var head := Node3D.new()
-	head.position = Vector3(0, 0.52, 0)
-	spine.add_child(head)
+	head.position = Vector3(0, 0.14, 0)
+	chest.add_child(head)
 	d["head"] = head
-	_p(head, _sph(0.104), skin, Vector3(0, 0.04, 0))
-	_p(head, _box(Vector3(0.035, 0.04, 0.03)), skin, Vector3(0, 0.02, 0.10))
-	_p(head, _sph(0.017), eye, Vector3(0.038, 0.05, 0.092))
-	_p(head, _sph(0.017), eye, Vector3(-0.038, 0.05, 0.092))
-	_p(head, _box(Vector3(0.05, 0.012, 0.02)), hair, Vector3(0.038, 0.078, 0.093))
-	_p(head, _box(Vector3(0.05, 0.012, 0.02)), hair, Vector3(-0.038, 0.078, 0.093))
-	_p(head, _sph(0.106), hair, Vector3(0, 0.06, -0.012), Vector3.ZERO, Vector3(1, 0.85, 1.05))
-	_p(head, _sph(0.022), skin, Vector3(0.10, 0.03, 0))
-	_p(head, _sph(0.022), skin, Vector3(-0.10, 0.03, 0))
+	ML.mesh_node(head, ML.lathe([Vector2(0.04, -0.06), Vector2(0.075, -0.02), Vector2(0.098, 0.04), Vector2(0.102, 0.09), Vector2(0.092, 0.15), Vector2(0.055, 0.19), Vector2(0.012, 0.20)], 20), skin)
+	ML.mesh_node(head, ML.lathe([Vector2(0.018, 0.0), Vector2(0.026, 0.012), Vector2(0.014, 0.028)], 10), skin, Vector3(0, 0.045, 0.088))
+	ML.mesh_node(head, ML.ellipsoid(0.019, 0.019, 0.012), eye, Vector3(0.038, 0.075, 0.082))
+	ML.mesh_node(head, ML.ellipsoid(0.019, 0.019, 0.012), eye, Vector3(-0.038, 0.075, 0.082))
+	ML.mesh_node(head, ML.ellipsoid(0.048, 0.011, 0.014), hair, Vector3(0.038, 0.102, 0.086))
+	ML.mesh_node(head, ML.ellipsoid(0.048, 0.011, 0.014), hair, Vector3(-0.038, 0.102, 0.086))
+	ML.mesh_node(head, ML.lathe([Vector2(0.002, 0.05), Vector2(0.08, 0.10), Vector2(0.10, 0.15), Vector2(0.07, 0.19), Vector2(0.01, 0.205)], 18), hair)
+	ML.mesh_node(head, ML.ellipsoid(0.022, 0.032, 0.014), skin, Vector3(0.098, 0.06, 0.0))
+	ML.mesh_node(head, ML.ellipsoid(0.022, 0.032, 0.014), skin, Vector3(-0.098, 0.06, 0.0))
+
 	for s in [-1.0, 1.0]:
-		_p(spine, _sph(0.058), skin, Vector3(0.19 * s, 0.37, 0))
+		ML.mesh_node(spine, ML.ellipsoid(0.062, 0.062, 0.058), skin, Vector3(0.185 * s, 0.30, 0))
 		var arm := Node3D.new()
-		arm.position = Vector3(0.19 * s, 0.37, 0)
+		arm.position = Vector3(0.185 * s, 0.30, 0)
 		spine.add_child(arm)
 		d[("arm_l" if s < 0 else "arm_r")] = arm
-		_p(arm, _cyl(0.045, 0.20), skin, Vector3(0, -0.13, 0))
+		ML.mesh_node(arm, ML.limb(0.052, 0.043, 0.034, 0.27), skin)
 		var elbow := Node3D.new()
-		elbow.position = Vector3(0, -0.26, 0)
+		elbow.position = Vector3(0, -0.27, 0)
 		arm.add_child(elbow)
 		d[("elbow_l" if s < 0 else "elbow_r")] = elbow
-		_p(elbow, _cyl(0.039, 0.18), skin, Vector3(0, -0.11, 0))
-		_p(elbow, _sph(0.043), skin, Vector3(0, -0.22, 0))
+		ML.mesh_node(elbow, ML.limb(0.040, 0.033, 0.026, 0.25), skin)
+		ML.mesh_node(elbow, ML.ellipsoid(0.036, 0.052, 0.022), skin, Vector3(0, -0.28, 0))
 		var leg := Node3D.new()
-		leg.position = Vector3(0.09 * s, -0.03, 0)
+		leg.position = Vector3(0.085 * s, -0.05, 0)
 		hips.add_child(leg)
 		d[("leg_l" if s < 0 else "leg_r")] = leg
-		_p(leg, _cyl(0.072, 0.34), skin, Vector3(0, -0.19, 0))
+		ML.mesh_node(leg, ML.limb(0.098, 0.078, 0.060, 0.44), skin)
 		var knee := Node3D.new()
-		knee.position = Vector3(0, -0.40, 0)
+		knee.position = Vector3(0, -0.44, 0)
 		leg.add_child(knee)
 		d[("knee_l" if s < 0 else "knee_r")] = knee
-		_p(knee, _cyl(0.055, 0.32), skin, Vector3(0, -0.17, 0))
-		_p(knee, _box(Vector3(0.09, 0.06, 0.20)), skin, Vector3(0, -0.35, 0.05))
+		ML.mesh_node(knee, ML.limb(0.062, 0.048, 0.036, 0.42), skin)
+		ML.mesh_node(knee, ML.ellipsoid(0.042, 0.030, 0.095), skin, Vector3(0, -0.44, 0.035))
+
 	var pivot := Node3D.new()
-	pivot.position = Vector3(0, -0.04, -0.095)
+	pivot.position = Vector3(0, -0.045, -0.085)
 	hips.add_child(pivot)
 	d["cock_pivot"] = pivot
-	_p(pivot, _sph(0.034), cock, Vector3(0.035, -0.02, 0.01))
-	_p(pivot, _sph(0.034), cock, Vector3(-0.035, -0.02, 0.01))
+	ML.mesh_node(pivot, ML.ellipsoid(0.033, 0.038, 0.033), cock_m, Vector3(0.032, -0.022, 0.012))
+	ML.mesh_node(pivot, ML.ellipsoid(0.033, 0.038, 0.033), cock_m, Vector3(-0.032, -0.022, 0.012))
 	var aim := Node3D.new()
 	aim.rotation_degrees.x = -90.0
 	pivot.add_child(aim)
-	var shaft := _p(aim, _cyl(0.028, 0.18), cock, Vector3(0, 0.09, 0))
+	var shaft := ML.mesh_node(aim, ML.lathe([
+		Vector2(0.020, 0.0), Vector2(0.028, 0.03), Vector2(0.031, 0.09),
+		Vector2(0.030, 0.15), Vector2(0.034, 0.185), Vector2(0.033, 0.205),
+		Vector2(0.024, 0.222), Vector2(0.006, 0.228)
+	], 18), cock_m)
 	d["shaft"] = shaft
-	_p(aim, _cyl(0.033, 0.05), cock, Vector3(0, 0.135, 0))
-	var tip := _p(aim, _sph(0.031), glans, Vector3(0, 0.185, 0))
+	var tip := Node3D.new()
+	tip.position = Vector3(0, 0.225, 0)
+	aim.add_child(tip)
 	d["glans"] = tip
 	return d
 
-# ---------------------------------------------------------------- FEMALE
 static func build_female() -> Dictionary:
 	var d := {}
-	var skin := _m(Color(0.88, 0.71, 0.60), 0.5)
-	var hair := _m(Color(0.16, 0.09, 0.06), 0.8)
-	var eye := _m(Color(0.10, 0.12, 0.16), 0.15)
-	var lip := _m(Color(0.72, 0.42, 0.44), 0.5)
-	var pink := _m(Color(0.90, 0.58, 0.60), 0.45)
-	var dark := _m(Color(0.28, 0.10, 0.12), 0.8)
+	var skin := _skin_mat(TexGen.skin(Color(0.90, 0.73, 0.62)))
+	var hair := _flat(Color(0.15, 0.08, 0.05), 0.8)
+	var eye := _flat(Color(0.09, 0.11, 0.15), 0.1)
+	var lip := _flat(Color(0.70, 0.40, 0.42), 0.5)
+	var pink := _flat(Color(0.88, 0.55, 0.57), 0.45)
+	var dark := _flat(Color(0.26, 0.09, 0.11), 0.8)
 
 	var root := Node3D.new()
 	d["root"] = root
 	var hips := Node3D.new()
-	hips.position = Vector3(0, 0.88, 0)
+	hips.position = Vector3(0, 0.92, 0)
 	root.add_child(hips)
 	d["hips"] = hips
-	_p(hips, _box(Vector3(0.28, 0.17, 0.20)), skin, Vector3.ZERO)
-	_p(hips, _sph(0.13), skin, Vector3(0.07, -0.05, 0.06))
-	_p(hips, _sph(0.13), skin, Vector3(-0.07, -0.05, 0.06))
+	ML.mesh_node(hips, ML.lathe([Vector2(0.04, -0.09), Vector2(0.15, -0.05), Vector2(0.185, 0.02), Vector2(0.165, 0.11), Vector2(0.125, 0.16)], 20), skin)
+	ML.mesh_node(hips, ML.ellipsoid(0.115, 0.105, 0.105), skin, Vector3(0.072, -0.055, 0.055))
+	ML.mesh_node(hips, ML.ellipsoid(0.115, 0.105, 0.105), skin, Vector3(-0.072, -0.055, 0.055))
 	var spine := Node3D.new()
-	spine.position = Vector3(0, 0.06, 0)
+	spine.position = Vector3(0, 0.13, 0)
 	hips.add_child(spine)
 	d["spine"] = spine
-	_p(spine, _cyl(0.10, 0.22), skin, Vector3(0, 0.10, 0))
+	ML.mesh_node(spine, ML.lathe([Vector2(0.115, 0.0), Vector2(0.098, 0.07), Vector2(0.115, 0.16), Vector2(0.135, 0.24), Vector2(0.128, 0.30)], 20), skin)
 	var chest := Node3D.new()
-	chest.position = Vector3(0, 0.26, 0)
+	chest.position = Vector3(0, 0.24, 0)
 	spine.add_child(chest)
 	d["chest"] = chest
-	_p(chest, _box(Vector3(0.28, 0.20, 0.17)), skin, Vector3(0, 0.02, 0))
 	for s in [-1.0, 1.0]:
-		_p(chest, _sph(0.085), skin, Vector3(0.075 * s, 0.02, 0.09), Vector3.ZERO, Vector3(1, 0.95, 1.1))
-		_p(chest, _sph(0.026), pink, Vector3(0.078 * s, 0.015, 0.168))
-	_p(chest, _cyl(0.04, 0.10), skin, Vector3(0, 0.16, 0))
+		var b := Node3D.new()
+		b.position = Vector3(0.072 * s, 0.03, 0.055)
+		chest.add_child(b)
+		d[("breast_l" if s < 0 else "breast_r")] = b
+		d[("breast_base_l" if s < 0 else "breast_base_r")] = b.position
+		ML.mesh_node(b, ML.ellipsoid(0.088, 0.082, 0.098, 12, 18), skin)
+		ML.mesh_node(b, ML.ellipsoid(0.024, 0.020, 0.016), pink, Vector3(0.008 * s, -0.005, 0.088))
+	var neck := Node3D.new()
+	neck.position = Vector3(0, 0.30, 0)
+	chest.add_child(neck)
+	ML.mesh_node(neck, ML.lathe([Vector2(0.062, 0.0), Vector2(0.046, 0.05), Vector2(0.044, 0.10)], 14), skin)
 	var head := Node3D.new()
-	head.position = Vector3(0, 0.22, 0)
-	chest.add_child(head)
+	head.position = Vector3(0, 0.10, 0)
+	neck.add_child(head)
 	d["head"] = head
-	_p(head, _sph(0.098), skin, Vector3(0, 0.04, 0))
-	_p(head, _box(Vector3(0.03, 0.035, 0.03)), skin, Vector3(0, 0.025, 0.094))
-	_p(head, _sph(0.017), eye, Vector3(0.036, 0.055, 0.086))
-	_p(head, _sph(0.017), eye, Vector3(-0.036, 0.055, 0.086))
-	_p(head, _box(Vector3(0.045, 0.010, 0.02)), hair, Vector3(0.036, 0.082, 0.088))
-	_p(head, _box(Vector3(0.045, 0.010, 0.02)), hair, Vector3(-0.036, 0.082, 0.088))
-	_p(head, _box(Vector3(0.045, 0.014, 0.012)), lip, Vector3(0, -0.005, 0.092))
-	_p(head, _sph(0.103), hair, Vector3(0, 0.05, -0.012), Vector3.ZERO, Vector3(1, 0.95, 1.02))
-	_p(head, _box(Vector3(0.20, 0.46, 0.09)), hair, Vector3(0, -0.16, -0.10))
+	ML.mesh_node(head, ML.lathe([Vector2(0.036, -0.055), Vector2(0.070, -0.018), Vector2(0.092, 0.038), Vector2(0.096, 0.086), Vector2(0.086, 0.142), Vector2(0.050, 0.178), Vector2(0.010, 0.188)], 20), skin)
+	ML.mesh_node(head, ML.lathe([Vector2(0.015, 0.0), Vector2(0.022, 0.010), Vector2(0.011, 0.024)], 10), skin, Vector3(0, 0.038, 0.082))
+	ML.mesh_node(head, ML.ellipsoid(0.019, 0.019, 0.012), eye, Vector3(0.035, 0.068, 0.076))
+	ML.mesh_node(head, ML.ellipsoid(0.019, 0.019, 0.012), eye, Vector3(-0.035, 0.068, 0.076))
+	ML.mesh_node(head, ML.ellipsoid(0.042, 0.009, 0.012), hair, Vector3(0.035, 0.092, 0.080))
+	ML.mesh_node(head, ML.ellipsoid(0.042, 0.009, 0.012), hair, Vector3(-0.035, 0.092, 0.080))
+	ML.mesh_node(head, ML.ellipsoid(0.040, 0.014, 0.014), lip, Vector3(0, 0.008, 0.082))
+	ML.mesh_node(head, ML.lathe([Vector2(0.004, 0.045), Vector2(0.078, 0.095), Vector2(0.098, 0.145), Vector2(0.068, 0.185), Vector2(0.010, 0.196)], 18), hair)
+	ML.mesh_node(head, ML.ellipsoid(0.105, 0.22, 0.062), hair, Vector3(0, -0.10, -0.065))
+	ML.mesh_node(head, ML.ellipsoid(0.075, 0.16, 0.045), hair, Vector3(0, -0.10, 0.045))
+
 	for s in [-1.0, 1.0]:
-		_p(spine, _sph(0.052), skin, Vector3(0.17 * s, 0.20, 0))
+		ML.mesh_node(spine, ML.ellipsoid(0.056, 0.056, 0.052), skin, Vector3(0.155 * s, 0.235, 0))
 		var arm := Node3D.new()
-		arm.position = Vector3(0.17 * s, 0.20, 0)
+		arm.position = Vector3(0.155 * s, 0.235, 0)
 		spine.add_child(arm)
 		d[("arm_l" if s < 0 else "arm_r")] = arm
-		_p(arm, _cyl(0.040, 0.19), skin, Vector3(0, -0.12, 0))
+		ML.mesh_node(arm, ML.limb(0.046, 0.038, 0.030, 0.25), skin)
 		var elbow := Node3D.new()
-		elbow.position = Vector3(0, -0.24, 0)
+		elbow.position = Vector3(0, -0.25, 0)
 		arm.add_child(elbow)
 		d[("elbow_l" if s < 0 else "elbow_r")] = elbow
-		_p(elbow, _cyl(0.035, 0.17), skin, Vector3(0, -0.10, 0))
-		_p(elbow, _sph(0.040), skin, Vector3(0, -0.20, 0))
+		ML.mesh_node(elbow, ML.limb(0.035, 0.029, 0.023, 0.23), skin)
+		var hand := Node3D.new()
+		hand.position = Vector3(0, -0.24, 0)
+		elbow.add_child(hand)
+		d[("hand_l" if s < 0 else "hand_r")] = hand
+		ML.mesh_node(hand, ML.ellipsoid(0.032, 0.048, 0.020), skin)
 		var leg := Node3D.new()
-		leg.position = Vector3(0.085 * s, -0.04, 0)
+		leg.position = Vector3(0.080 * s, -0.05, 0)
 		hips.add_child(leg)
 		d[("leg_l" if s < 0 else "leg_r")] = leg
-		_p(leg, _cyl(0.078, 0.36), skin, Vector3(0, -0.20, 0))
+		ML.mesh_node(leg, ML.limb(0.108, 0.085, 0.062, 0.46), skin)
 		var knee := Node3D.new()
-		knee.position = Vector3(0, -0.42, 0)
+		knee.position = Vector3(0, -0.46, 0)
 		leg.add_child(knee)
 		d[("knee_l" if s < 0 else "knee_r")] = knee
-		_p(knee, _cyl(0.058, 0.34), skin, Vector3(0, -0.18, 0))
-		_p(knee, _box(Vector3(0.09, 0.06, 0.19)), skin, Vector3(0, -0.37, 0.05))
+		ML.mesh_node(knee, ML.limb(0.066, 0.050, 0.036, 0.44), skin)
+		ML.mesh_node(knee, ML.ellipsoid(0.042, 0.028, 0.092), skin, Vector3(0, -0.46, 0.032))
+
 	var pussy := Node3D.new()
-	pussy.position = Vector3(0, -0.07, -0.10)
+	pussy.position = Vector3(0, -0.075, -0.095)
 	hips.add_child(pussy)
 	d["pussy"] = pussy
-	_p(pussy, _sph(0.062), skin, Vector3(0, 0.01, -0.01), Vector3.ZERO, Vector3(1.2, 0.85, 0.7))
-	_p(pussy, _sph(0.040), lip, Vector3(0.032, -0.015, -0.03), Vector3.ZERO, Vector3(1, 0.55, 1.5))
-	_p(pussy, _sph(0.040), lip, Vector3(-0.032, -0.015, -0.03), Vector3.ZERO, Vector3(1, 0.55, 1.5))
-	_p(pussy, _sph(0.028), dark, Vector3(0, -0.012, -0.035), Vector3.ZERO, Vector3(1, 0.9, 1.3))
-	_p(pussy, _sph(0.012), pink, Vector3(0, 0.028, -0.035))
+	ML.mesh_node(pussy, ML.ellipsoid(0.070, 0.055, 0.048), skin, Vector3(0, 0.005, -0.005))
+	ML.mesh_node(pussy, ML.ellipsoid(0.040, 0.024, 0.052), lip, Vector3(0.030, -0.014, -0.030))
+	ML.mesh_node(pussy, ML.ellipsoid(0.040, 0.024, 0.052), lip, Vector3(-0.030, -0.014, -0.030))
+	ML.mesh_node(pussy, ML.ellipsoid(0.026, 0.030, 0.032), dark, Vector3(0, -0.010, -0.034))
+	ML.mesh_node(pussy, ML.ellipsoid(0.013, 0.013, 0.012), pink, Vector3(0, 0.030, -0.032))
 	return d
