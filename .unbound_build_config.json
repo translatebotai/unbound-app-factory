@@ -1,7 +1,7 @@
 {
-  "project_dir": "projects\/proj_b82257e9",
+  "project_dir": "projects\/proj_6df06299",
   "build_mode": "game",
-  "app_name": "zombie-rush",
+  "app_name": "SquadRush3D",
   "duration_frames": "360",
   "workflow": "unbound-godot.yml"
 }
