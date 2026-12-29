@@ -1,7 +1,7 @@
 {
-  "project_dir": "projects\/proj_79c7ea00",
+  "project_dir": "projects\/proj_b82257e9",
   "build_mode": "game",
-  "app_name": "TapriComedy3D",
+  "app_name": "zombie-rush",
   "duration_frames": "360",
   "workflow": "unbound-godot.yml"
 }

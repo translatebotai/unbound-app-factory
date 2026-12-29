@@ -1,0 +1,4 @@
+{
+  "res://audio/voice/start.ogg": {"text": "Sab tayyar ho jao!", "voice": "male_hero", "lang": "hi-IN"},
+  "res://audio/voice/boss.ogg": {"text": "Savdhaan! Boss aa gaya!", "voice": "narrator", "lang": "hi-IN"}
+}
