@@ -42,19 +42,17 @@ func _ready() -> void:
 	_hud.name = "HudController"
 	add_child(_hud)
 
-	# Wire cross-references
-	_squad.setup(_enemy_mgr, _world)
+	# Wire cross-references (bullets now hit both enemies and shootable gates)
+	_squad.setup(_enemy_mgr, _gate_mgr, _world)
 	_enemy_mgr.setup(_squad, _world)
 	_gate_mgr.setup(_squad, _world)
 
-	# Connect UI & State signals
 	_hud.start_requested.connect(_on_start_requested)
 	_hud.next_stage_requested.connect(_on_next_stage_requested)
 	_hud.retry_requested.connect(_on_retry_requested)
 	GameState.stage_cleared.connect(_on_stage_ended)
 	GameState.game_over_triggered.connect(_on_game_over)
 
-	# Idle preview highway scroll while on start screen
 	_world.set_scroll_speed(6.0)
 
 func _begin_stage(stage_num: int) -> void:
@@ -71,11 +69,10 @@ func _begin_stage(stage_num: int) -> void:
 	_boss_spawned = false
 	_boss_delay = 1.4
 
-	# Quick first gate + wave so action starts immediately
 	_gate_timer = 1.2
 	_wave_timer = 2.6
 
-	_world.set_scroll_speed(14.5 + minf(4.0, float(stage_num - 1) * 0.45))
+	_world.set_scroll_speed(14.0 + minf(4.0, float(stage_num - 1) * 0.45))
 	_hud.hide_overlay_for_play(stage_num == 1)
 	GameState.banner_message.emit("STAGE %d - FIGHT!" % stage_num, Color(0.28, 0.90, 1.0))
 
@@ -92,7 +89,7 @@ func _process(delta: float) -> void:
 			if _gate_timer <= 0.0:
 				_gate_mgr.spawn_gate_pair(GameState.stage, _gate_index)
 				_gate_index += 1
-				_gate_timer = 5.4
+				_gate_timer = 5.6
 
 			_wave_timer -= delta
 			if _wave_timer <= 0.0:
@@ -100,7 +97,6 @@ func _process(delta: float) -> void:
 				_wave_index += 1
 				_wave_timer = maxf(3.3, 4.7 - float(GameState.stage) * 0.14)
 		else:
-			# Stage run complete -> brief breather then Boss showdown!
 			_boss_delay -= delta
 			if _boss_delay <= 0.0:
 				_boss_spawned = true
